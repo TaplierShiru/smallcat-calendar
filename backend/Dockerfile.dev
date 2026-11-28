@@ -1,0 +1,32 @@
+# Development image: hot reload + source bind-mounted by docker-compose.
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+
+ARG DEV_UID=1000
+ARG DEV_GID=1000
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_CACHE_DIR=/opt/uv-cache \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    HOME=/tmp
+
+WORKDIR /app
+
+COPY pyproject.toml ./
+RUN mkdir -p /opt/uv-cache && uv sync
+
+COPY app ./app
+COPY alembic.ini ./
+COPY migrations ./migrations
+
+# Let the dev container run as the host user so generated files (uv.lock,
+# virtualenv, caches) are not owned by root on the host machine.
+RUN chown -R "${DEV_UID}:${DEV_GID}" /opt/venv /opt/uv-cache \
+    && mkdir -p /data \
+    && chown "${DEV_UID}:${DEV_GID}" /data
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "uv run alembic upgrade head && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]

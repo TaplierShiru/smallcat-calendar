@@ -1,0 +1,40 @@
+# Production image: dependencies installed in a builder stage, then copied
+# into a slim runtime image without uv or build tooling.
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+
+WORKDIR /app
+
+COPY pyproject.toml ./
+RUN uv sync --no-dev --no-install-project
+
+COPY app ./app
+COPY alembic.ini ./
+COPY migrations ./migrations
+RUN uv sync --no-dev
+
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH="/opt/venv/bin:$PATH"
+
+RUN useradd --create-home --uid 10001 calendar \
+    && mkdir -p /data \
+    && chown calendar:calendar /data
+
+WORKDIR /app
+
+COPY --from=builder --chown=calendar:calendar /opt/venv /opt/venv
+COPY --from=builder --chown=calendar:calendar /app/app ./app
+COPY --from=builder --chown=calendar:calendar /app/alembic.ini ./alembic.ini
+COPY --from=builder --chown=calendar:calendar /app/migrations ./migrations
+
+USER calendar
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

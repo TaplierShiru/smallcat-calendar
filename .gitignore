@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+.vite/
+*.local
+
+# Backend local data (when running outside Docker)
+backend/data/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Host-specific Nginx config contains the real domain and certificate paths.
+/nginx/calendar.conf
+/docker-compose.prod.yml
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
