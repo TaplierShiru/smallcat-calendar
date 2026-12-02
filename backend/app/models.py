@@ -89,7 +89,7 @@ class Calendar(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
-    color: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    color: Mapped[str | None] = mapped_column(String(32), nullable=True, default="green")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -176,7 +176,7 @@ class Event(Base):
     start: Mapped[time | None] = mapped_column(Time, nullable=True)
     end: Mapped[time | None] = mapped_column(Time, nullable=True)
     all_day: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    color: Mapped[str] = mapped_column(String(20), nullable=False, default="blue")
+    color: Mapped[str] = mapped_column(String(20), nullable=False, default="green")
     recurrence: Mapped[str] = mapped_column(
         String(16), nullable=False, default="none", server_default="none"
     )

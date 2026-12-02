@@ -95,6 +95,7 @@ def test_login_creates_default_calendar_for_manual_user(api, session_factory) ->
 
     calendars = client.get("/api/calendars").json()
     assert [calendar["name"] for calendar in calendars] == ["My Calendar"]
+    assert calendars[0]["color"] == "green"
 
 
 def test_me_requires_cookie(api) -> None:

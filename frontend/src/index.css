@@ -1,15 +1,17 @@
 :root {
   color-scheme: light;
-  --bg: #f6f8fc;
-  --surface: #ffffff;
-  --surface-muted: #f8fafc;
-  --text: #1f2937;
-  --muted: #687385;
-  --line: #e3e8ef;
-  --line-strong: #cfd6e0;
-  --accent: #1a73e8;
-  --accent-hover: #1765cc;
-  --accent-soft: #e8f0fe;
+  --bg: #fafcfc;
+  --surface: #fafcfc;
+  --surface-muted: #f1f8f3;
+  --text: #26372e;
+  --muted: #68786e;
+  --line: #e1ebe3;
+  --line-strong: #cbd9ce;
+  --accent: #168b55;
+  --accent-hover: #117347;
+  --accent-soft: #e2f5e9;
+  --mint: #a8e6c1;
+  --login-background: #fafdfb;
   --danger: #d93025;
   --danger-soft: #fce8e6;
   --hour-height: 48px;
@@ -113,37 +115,204 @@ button:focus-visible {
 }
 
 .login-page {
+  position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 1.5rem;
   background:
-    radial-gradient(circle at 12% 12%, rgba(26, 115, 232, 0.14), transparent 42%),
-    radial-gradient(circle at 88% 88%, rgba(24, 128, 56, 0.12), transparent 38%),
-    var(--bg);
+    radial-gradient(circle at 12% 12%, rgba(168, 230, 193, 0.42), transparent 42%),
+    radial-gradient(circle at 88% 88%, rgba(243, 166, 180, 0.2), transparent 38%),
+    var(--login-background);
+}
+
+.login-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3.5rem;
+  background: var(--login-background);
+  pointer-events: none;
+  animation: login-intro-out 0.45s 1.35s ease forwards;
+}
+
+.login-intro-paw {
+  position: relative;
+  width: min(360px, 86vw);
+  height: min(360px, 48vh);
+  animation: login-paw-in 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.login-intro-toe {
+  position: absolute;
+  z-index: 1;
+  width: 19%;
+  height: 27%;
+  border-radius: 50%;
+  background: var(--login-background);
+  box-shadow: 0 6px 14px rgba(22, 139, 85, 0.1);
+}
+
+.login-intro-toe--left-outer {
+  top: -4%;
+  left: 8%;
+  transform: rotate(-24deg);
+}
+
+.login-intro-toe--left-inner {
+  top: -10%;
+  left: 30%;
+  transform: rotate(-10deg);
+}
+
+.login-intro-toe--right-inner {
+  top: -10%;
+  right: 30%;
+  transform: rotate(10deg);
+}
+
+.login-intro-toe--right-outer {
+  top: -4%;
+  right: 8%;
+  transform: rotate(24deg);
+}
+
+.login-intro-pad {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 90%;
+  height: 90%;
+  transform: translateX(-50%);
+  border: 12px solid var(--login-background);
+  border-radius: 50% 50% 46% 46%;
+  background: var(--login-background);
+  box-shadow: 0 14px 36px rgba(22, 139, 85, 0.12);
+}
+
+.login-intro-mascot {
+  position: absolute;
+  z-index: 2;
+  bottom: 10%;
+  left: 50%;
+  width: min(192px, 51vw);
+  max-height: 29vh;
+  transform: translateX(-50%);
+  object-fit: contain;
+}
+
+.login-intro-logo {
+  width: min(250px, 65vw);
+  height: auto;
+  animation: login-logo-in 0.55s 0.35s ease both;
+}
+
+@keyframes login-paw-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.82);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.04);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes login-logo-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes login-intro-out {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+    visibility: hidden;
+  }
+}
+
+.login-paw-trail {
+  position: absolute;
+  inset: 0;
+  color: rgba(22, 139, 85, 0.1);
+  pointer-events: none;
+}
+
+.paw-print {
+  display: block;
+  flex: none;
+  width: 38px;
+  aspect-ratio: 1;
+  background:
+    radial-gradient(ellipse 17% 22% at 18% 35%, currentColor 98%, transparent 100%),
+    radial-gradient(ellipse 17% 22% at 39% 17%, currentColor 98%, transparent 100%),
+    radial-gradient(ellipse 17% 22% at 62% 17%, currentColor 98%, transparent 100%),
+    radial-gradient(ellipse 17% 22% at 83% 35%, currentColor 98%, transparent 100%),
+    radial-gradient(ellipse 32% 26% at 50% 72%, currentColor 98%, transparent 100%);
+}
+
+.login-paw-trail .paw-print {
+  position: absolute;
 }
 
 .login-card {
-  width: min(400px, 100%);
+  position: relative;
+  z-index: 1;
+  width: min(440px, 100%);
   padding: 2rem;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: var(--surface);
+  background: var(--login-background);
   box-shadow: 0 22px 60px rgba(15, 23, 42, 0.12);
+  animation: login-card-in 0.45s 1.35s ease both;
+}
+
+@keyframes login-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    visibility: hidden;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+  }
 }
 
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  justify-content: space-between;
+  gap: 0.8rem;
   margin-bottom: 1.35rem;
 }
 
-.login-brand-name {
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+.login-brand-logo {
+  display: block;
+  width: min(210px, 62%);
+  height: auto;
+}
+
+.login-mascot {
+  display: block;
+  width: 92px;
+  height: 106px;
+  object-fit: contain;
 }
 
 .login-title {
@@ -151,6 +320,21 @@ button:focus-visible {
   font-size: 1.4rem;
   font-weight: 700;
   letter-spacing: -0.03em;
+}
+
+.login-mode-content {
+  animation: login-mode-in 160ms ease-out both;
+}
+
+@keyframes login-mode-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .login-subtitle {
@@ -214,7 +398,7 @@ button:focus-visible {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(140deg, #4f8df7, #1a73e8 55%, #1557b0);
+  background: linear-gradient(140deg, var(--mint), var(--accent) 70%);
   color: #fff;
   font-size: 0.78rem;
   font-weight: 700;
@@ -344,7 +528,7 @@ button:focus-visible {
 
 .header-search-main:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14);
+  box-shadow: 0 0 0 3px rgba(22, 139, 85, 0.14);
 }
 
 .header-search-clear {
@@ -447,7 +631,7 @@ button:focus-visible {
 .header-search-calendar-query:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.14);
+  box-shadow: 0 0 0 2px rgba(22, 139, 85, 0.14);
 }
 
 .header-search-calendar-options {
@@ -482,15 +666,12 @@ button:focus-visible {
   white-space: nowrap;
 }
 
-.brand-icon {
-  display: grid;
-  place-items: center;
+.calendar-brand-icon {
+  flex: none;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  color: #fff;
-  background: linear-gradient(140deg, #4f8df7, #1a73e8 55%, #1557b0);
-  box-shadow: 0 6px 14px rgba(26, 115, 232, 0.28);
+  border-radius: 9px;
+  object-fit: contain;
 }
 
 .today-btn {
@@ -551,7 +732,7 @@ button:focus-visible {
   display: inline-flex;
   padding: 3px;
   border-radius: 10px;
-  background: #eef1f6;
+  background: var(--surface-muted);
 }
 
 .view-switcher button {
@@ -595,7 +776,7 @@ button:focus-visible {
 .btn-primary {
   background: var(--accent);
   color: #fff;
-  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.28);
+  box-shadow: 0 2px 6px rgba(22, 139, 85, 0.24);
 }
 
 .btn-primary:hover {
@@ -774,7 +955,7 @@ button:focus-visible {
 }
 
 .mini-day.is-browsed:hover {
-  background: #dbe8fd;
+  background: #d4efdd;
 }
 
 .mini-day.is-today span {
@@ -1089,6 +1270,19 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .login-intro,
+  .login-intro-paw,
+  .login-intro-mascot,
+  .login-intro-logo,
+  .login-card,
+  .login-mode-content {
+    animation: none;
+  }
+
+  .login-intro {
+    display: none;
+  }
+
   .notification,
   .notification.is-leaving {
     animation: none;
@@ -1621,6 +1815,11 @@ button:focus-visible {
   font-weight: 600;
 }
 
+.empty-banner .paw-print {
+  width: 22px;
+  color: rgba(22, 139, 85, 0.65);
+}
+
 /* Month view --------------------------------------------------------- */
 
 .month-view {
@@ -1679,7 +1878,7 @@ button:focus-visible {
 }
 
 .month-cell:hover {
-  background: #f7faff;
+  background: #f3faf5;
 }
 
 .month-cell:nth-child(7n) {
@@ -1691,7 +1890,7 @@ button:focus-visible {
 }
 
 .month-cell.is-outside {
-  background: #fbfcfe;
+  background: #fffaf2;
 }
 
 .month-cell.is-outside .month-day-number {
@@ -1699,11 +1898,11 @@ button:focus-visible {
 }
 
 .month-cell.is-today {
-  background: #f2f7ff;
+  background: #edf8f0;
 }
 
 .month-cell.is-drop-target {
-  background: var(--evt-soft, #eef5ff);
+  background: var(--evt-soft, #e4f4e9);
   box-shadow: inset 0 0 0 2px var(--evt, var(--accent));
 }
 
@@ -1929,7 +2128,7 @@ button:focus-visible {
 }
 
 .timegrid-allday-col.is-drop-target {
-  background: var(--evt-soft, #eef5ff);
+  background: var(--evt-soft, #e4f4e9);
   box-shadow: inset 0 0 0 2px var(--evt, var(--accent));
 }
 
@@ -2017,11 +2216,11 @@ button:focus-visible {
 }
 
 .timegrid-col.is-today {
-  background-color: #f7faff;
+  background-color: #f3faf5;
 }
 
 .timegrid-col.is-drop-target {
-  background-color: var(--evt-soft, #eef5ff);
+  background-color: var(--evt-soft, #e4f4e9);
   box-shadow: inset 0 0 0 2px var(--evt, var(--accent));
 }
 
@@ -2194,7 +2393,7 @@ button:focus-visible {
 .field textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14);
+  box-shadow: 0 0 0 3px rgba(22, 139, 85, 0.14);
 }
 
 .field textarea {
@@ -2519,7 +2718,7 @@ button:focus-visible {
 
 .confirm-message.is-info {
   background: var(--accent-soft);
-  color: #174ea6;
+  color: var(--accent-hover);
 }
 
 .confirm-options {
@@ -2585,7 +2784,7 @@ button:focus-visible {
 }
 
 .confirm-options.is-info .confirm-option.is-selected .confirm-option-hint {
-  color: #174ea6;
+  color: var(--accent-hover);
 }
 
 @keyframes overlay-in {
@@ -2712,6 +2911,10 @@ button:focus-visible {
 @media (max-width: 560px) {
   .login-card {
     padding: 1.5rem;
+  }
+
+  .login-paw-trail {
+    display: none;
   }
 
   .user-meta {

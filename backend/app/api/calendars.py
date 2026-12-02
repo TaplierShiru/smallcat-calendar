@@ -71,7 +71,11 @@ def create_calendar(
     user: CurrentUser,
     db: DbSession,
 ) -> CalendarRead:
-    calendar = Calendar(owner=user, name=payload.name, color=payload.color)
+    calendar = Calendar(
+        owner=user,
+        name=payload.name,
+        color=payload.color if payload.color is not None else "green",
+    )
     db.add(calendar)
     db.commit()
     db.refresh(calendar)

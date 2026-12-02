@@ -127,6 +127,16 @@ def test_event_crud(client: TestClient) -> None:
     assert client.get(f"/api/events/{event_id}").status_code == 404
 
 
+def test_event_color_defaults_to_green(client: TestClient) -> None:
+    payload = event_payload()
+    payload.pop("color")
+
+    created = client.post("/api/events", json=payload)
+
+    assert created.status_code == 201
+    assert created.json()["color"] == "green"
+
+
 def test_all_day_and_multi_day_events(client: TestClient) -> None:
     all_day = client.post(
         "/api/events",

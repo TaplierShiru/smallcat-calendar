@@ -1381,7 +1381,8 @@ export default function CalendarPage({
 
             {events.length === 0 && (
               <div className="empty-banner">
-                No events yet — click a day or a time slot to create one.
+                <span className="paw-print" aria-hidden="true" />
+                <span>No events yet — click a day or a time slot to create one.</span>
               </div>
             )}
 
@@ -1651,7 +1652,7 @@ function CreateCalendarModal({
   onCreate: (name: string, color: EventColor) => Promise<void>;
 }) {
   const [name, setName] = useState("");
-  const [color, setColor] = useState<EventColor>("blue");
+  const [color, setColor] = useState<EventColor>("green");
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {

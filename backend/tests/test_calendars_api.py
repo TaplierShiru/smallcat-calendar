@@ -56,6 +56,16 @@ def test_calendar_crud_and_listing(api, register) -> None:
     ]
 
 
+def test_calendar_color_defaults_to_green(api, register) -> None:
+    owner = api()
+    register(owner, "owner@example.com")
+
+    created = owner.post("/api/calendars", json={"name": "New"})
+
+    assert created.status_code == 201
+    assert created.json()["color"] == "green"
+
+
 def test_calendar_listing_role_filter(api, register) -> None:
     owner = api()
     viewer = api()

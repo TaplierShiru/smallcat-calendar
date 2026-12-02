@@ -34,6 +34,11 @@ export function CalendarHeader({
   return (
     <header className="app-header">
       <div className="header-left">
+        <img
+          className="calendar-brand-icon"
+          src="/images/smallcat-calendar-icon.png"
+          alt=""
+        />
         <button type="button" className="today-btn" onClick={onToday}>
           Today
         </button>

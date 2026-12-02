@@ -26,7 +26,7 @@ def _ensure_default_calendar(db: Session, user: User) -> None:
         .limit(1)
     )
     if has_calendar is None:
-        db.add(Calendar(name="My Calendar", color="blue", owner=user))
+        db.add(Calendar(name="My Calendar", color="green", owner=user))
 
 
 def _session_ttl() -> timedelta:
@@ -92,7 +92,7 @@ def register(payload: UserRegister, response: Response, db: DbSession) -> User:
         password_hash=hash_password(payload.password),
         display_name=payload.display_name,
     )
-    calendar = Calendar(name="My Calendar", color="blue", owner=user)
+    calendar = Calendar(name="My Calendar", color="green", owner=user)
     token = _start_session(db, user)
 
     db.add_all([user, calendar])
