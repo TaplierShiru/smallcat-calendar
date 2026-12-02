@@ -23,7 +23,7 @@ export function CalendarManager({
   onClose,
 }: CalendarManagerProps) {
   const [name, setName] = useState("");
-  const [color, setColor] = useState<EventColor>("blue");
+  const [color, setColor] = useState<EventColor>("green");
   const [members, setMembers] = useState<CalendarMember[]>([]);
   const [invitations, setInvitations] = useState<CalendarInvitation[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -55,7 +55,7 @@ export function CalendarManager({
     }
 
     setName(selected.name);
-    setColor((selected.color as EventColor) ?? "blue");
+    setColor((selected.color as EventColor) ?? "green");
     setInviteToken(null);
     setTab("general");
 

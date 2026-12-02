@@ -65,7 +65,7 @@ export function EventModal({
   const [allDay, setAllDay] = useState(
     existing?.all_day ?? defaults?.allDay ?? false,
   );
-  const [color, setColor] = useState<EventColor>(existing?.color ?? "blue");
+  const [color, setColor] = useState<EventColor>(existing?.color ?? "green");
   const [recurrence, setRecurrence] = useState<EventRecurrence>(
     existing?.recurrence ?? "none",
   );

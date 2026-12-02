@@ -172,7 +172,7 @@ class EventBase(BaseModel):
     start: time | None = None
     end: time | None = None
     all_day: bool = False
-    color: EventColor = "blue"
+    color: EventColor = "green"
     recurrence: EventRecurrence = "none"
     recurrence_until: date | None = None
     recurrence_exdates: list[str] = Field(default_factory=list)

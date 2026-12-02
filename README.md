@@ -1,4 +1,12 @@
-# Web Calendar
+<table align="center" width="100%" bgcolor="#fbfcfd">
+  <tr>
+    <td align="center">
+      <h1><img src="images/service%20name.png" alt="Smallcat Calendar" width="420"></h1>
+      <img src="images/icon%20calendar.png" alt="Calendar icon" width="100">
+      <img src="images/mascot.png" alt="Smallcat mascot" width="100">
+    </td>
+  </tr>
+</table>
 
 A multi-user, calendar scheduling application. The repository contains a React + TypeScript frontend and a FastAPI + PostgreSQL backend, fully containerized with
 Docker Compose.
