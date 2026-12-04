@@ -1,4 +1,8 @@
-# Smallcat Calendar
+<div align="center" style="background-color: #fbfcfd">
+  <h1><img src="images/service%20name.png" alt="Smallcat Calendar" width="420"></h1>
+  <img src="images/icon%20calendar.png" alt="Calendar icon" width="100">
+  <img src="images/mascot.png" alt="Smallcat mascot" width="100">
+</div>
 
 A multi-user calendar application. The frontend is a React + TypeScript SPA; the
 backend is a FastAPI API backed by PostgreSQL. Docker Compose runs the application
