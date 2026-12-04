@@ -8,10 +8,15 @@ from fastapi import APIRouter, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from app.api.access import get_attachment_access, get_event_access, require_editor
+from app.api.access import (
+    get_attachment_access,
+    get_event_access,
+    get_note_access,
+    require_editor,
+)
 from app.api.deps import CurrentUser, DbSession, StorageDep
 from app.models import Attachment
-from app.schemas import AttachmentRead
+from app.schemas import AttachmentRead, CalendarRole
 from app.storage import FileTooLargeError, StorageObjectNotFoundError
 
 router = APIRouter(prefix="/api", tags=["attachments"])
@@ -32,6 +37,34 @@ def upload_attachment(
     storage: StorageDep,
 ) -> Attachment:
     _, _, role = get_event_access(db, event_id, user)
+    return _save_attachment(file, db, storage, event_id=event_id, role=role)
+
+
+@router.post(
+    "/notes/{note_id}/attachments",
+    response_model=AttachmentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def upload_note_attachment(
+    note_id: str,
+    file: UploadFile,
+    user: CurrentUser,
+    db: DbSession,
+    storage: StorageDep,
+) -> Attachment:
+    _, _, role = get_note_access(db, note_id, user)
+    return _save_attachment(file, db, storage, note_id=note_id, role=role)
+
+
+def _save_attachment(
+    file: UploadFile,
+    db: DbSession,
+    storage: StorageDep,
+    *,
+    event_id: str | None = None,
+    note_id: str | None = None,
+    role: CalendarRole,
+) -> Attachment:
     require_editor(role)
 
     original_name = (file.filename or "file").strip() or "file"
@@ -51,6 +84,7 @@ def upload_attachment(
 
     attachment = Attachment(
         event_id=event_id,
+        note_id=note_id,
         filename=original_name[:255],
         content_type=file.content_type or "application/octet-stream",
         size=size,
@@ -79,6 +113,21 @@ def list_attachments(
     statement = (
         select(Attachment)
         .where(Attachment.event_id == event_id)
+        .order_by(Attachment.created_at)
+    )
+    return list(db.scalars(statement).all())
+
+
+@router.get("/notes/{note_id}/attachments", response_model=list[AttachmentRead])
+def list_note_attachments(
+    note_id: str,
+    user: CurrentUser,
+    db: DbSession,
+) -> list[Attachment]:
+    get_note_access(db, note_id, user)
+    statement = (
+        select(Attachment)
+        .where(Attachment.note_id == note_id)
         .order_by(Attachment.created_at)
     )
     return list(db.scalars(statement).all())

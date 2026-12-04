@@ -30,6 +30,7 @@ TimeZone = Annotated[str, Field(max_length=64), AfterValidator(_iana_time_zone)]
 
 EventColor = Literal["blue", "teal", "green", "purple", "orange", "red"]
 EventRecurrence = Literal["none", "daily", "weekly", "monthly", "yearly"]
+NoteColor = Literal["yellow", "blue", "green", "pink", "purple"]
 CalendarRole = Literal["owner", "editor", "viewer"]
 MemberRole = Literal["editor", "viewer"]
 InvitationStatus = Literal["pending", "accepted", "declined", "revoked"]
@@ -234,6 +235,77 @@ class EventRead(EventCreate):
     @field_serializer("start", "end")
     def serialize_time(self, value: time | None) -> str | None:
         return value.strftime("%H:%M") if value is not None else None
+
+
+def _validate_note_position(x: float, y: float, width: float, height: float) -> None:
+    if x + width > 1:
+        raise ValueError("note must fit horizontally within the week")
+    # shortcut: bounds assume 48px/hour; normalize height if the grid scale changes.
+    if y + height / 1152 > 1:
+        raise ValueError("note must fit vertically within the week")
+
+
+class CalendarNoteContent(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    notes: str = Field(default="", max_length=10_000)
+    color: NoteColor = "green"
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("title must not be blank")
+        return value
+
+
+class CalendarNoteCreate(CalendarNoteContent):
+    calendar_id: CalendarId
+    week_start: date
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(ge=72, le=1152)
+
+    @field_validator("week_start")
+    @classmethod
+    def validate_week_start(cls, value: date) -> date:
+        if value.weekday() != 0:
+            raise ValueError("week_start must be a Monday")
+        return value
+
+    @model_validator(mode="after")
+    def validate_position(self) -> "CalendarNoteCreate":
+        _validate_note_position(self.x, self.y, self.width, self.height)
+        return self
+
+
+class CalendarNoteUpdate(CalendarNoteContent):
+    calendar_id: CalendarId
+
+
+class CalendarNotePosition(BaseModel):
+    x: float | None = Field(default=None, ge=0, le=1)
+    y: float | None = Field(default=None, ge=0, le=1)
+    width: float | None = Field(default=None, gt=0, le=1)
+    height: float | None = Field(default=None, ge=72, le=1152)
+
+    @model_validator(mode="after")
+    def require_position(self) -> "CalendarNotePosition":
+        if not self.model_fields_set or any(
+            getattr(self, field) is None for field in self.model_fields_set
+        ):
+            raise ValueError("at least one position field is required")
+        return self
+
+
+class CalendarNoteRead(CalendarNoteCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    attachments: list[AttachmentRead] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
 
 
 class HealthResponse(BaseModel):

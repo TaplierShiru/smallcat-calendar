@@ -120,6 +120,42 @@ export interface CalendarEvent {
   occurrence_date?: string;
 }
 
+/** A note saved on one calendar's Monday-first week canvas. */
+export interface CalendarNote {
+  id: string;
+  calendar_id: string;
+  week_start: string;
+  title: string;
+  notes: string;
+  color: CalendarNoteColor;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  attachments: Attachment[];
+}
+
+export type CalendarNoteColor = "yellow" | "blue" | "green" | "pink" | "purple";
+
+export type CalendarNoteRecord = CalendarNote;
+
+export type CalendarNotePayload = Omit<CalendarNoteRecord, "id" | "attachments">;
+
+export type CalendarNoteUpdatePayload = Pick<
+  CalendarNoteRecord,
+  "title" | "notes" | "calendar_id" | "color"
+>;
+
+export type CalendarNotePosition = Pick<
+  CalendarNoteRecord,
+  "x" | "y" | "width" | "height"
+>;
+
+export type CalendarNoteDraft = Pick<
+  CalendarNote,
+  "title" | "notes" | "calendar_id" | "color"
+>;
+
 /** Fields the client sends when creating or updating an event. */
 export interface EventDraft {
   title: string;

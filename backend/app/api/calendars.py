@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.access import get_calendar_access, require_owner
@@ -14,6 +14,7 @@ from app.models import (
     Calendar,
     CalendarInvitation,
     CalendarMember,
+    CalendarNote,
     Event,
     User,
 )
@@ -121,8 +122,16 @@ def delete_calendar(
 
     storage_keys = db.scalars(
         select(Attachment.storage_key)
-        .join(Event, Attachment.event_id == Event.id)
-        .where(Event.calendar_id == calendar.id)
+        .where(
+            or_(
+                Attachment.event_id.in_(
+                    select(Event.id).where(Event.calendar_id == calendar.id)
+                ),
+                Attachment.note_id.in_(
+                    select(CalendarNote.id).where(CalendarNote.calendar_id == calendar.id)
+                ),
+            )
+        )
     ).all()
     for storage_key in storage_keys:
         storage.delete(storage_key)

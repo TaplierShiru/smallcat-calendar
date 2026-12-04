@@ -11,6 +11,7 @@ interface CalendarHeaderProps {
   onToday: () => void;
   onViewChange: (view: CalendarView) => void;
   onNew: () => void;
+  onNewNote: () => void;
   onInvitationHandled: () => void;
   search: ReactNode;
 }
@@ -28,6 +29,7 @@ export function CalendarHeader({
   onToday,
   onViewChange,
   onNew,
+  onNewNote,
   onInvitationHandled,
   search,
 }: CalendarHeaderProps) {
@@ -85,6 +87,18 @@ export function CalendarHeader({
           ))}
         </div>
 
+        {view === "week" && (
+          <button
+            type="button"
+            className="btn btn-ghost header-new-note"
+            aria-label="New note"
+            title="New note"
+            onClick={onNewNote}
+          >
+            <NoteIcon />
+            <span>New note</span>
+          </button>
+        )}
         <button type="button" className="btn btn-primary" onClick={onNew}>
           <PlusIcon />
           <span>New event</span>
@@ -125,6 +139,24 @@ function PlusIcon() {
       aria-hidden="true"
     >
       <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+function NoteIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 3.75h9l5 5v11.5H5z" />
+      <path d="M14 4v5h5M8 13h8M8 16.5h6" />
     </svg>
   );
 }

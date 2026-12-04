@@ -5,6 +5,7 @@ import { CalendarManager } from "./CalendarManager";
 import { EventModal } from "./EventModal";
 import { MiniCalendar } from "./MiniCalendar";
 import { MonthView } from "./MonthView";
+import { NoteModal } from "./NoteModal";
 import { SettingsModal } from "./SettingsModal";
 import { TimeGridView } from "./TimeGridView";
 import { api, updateCalendarPreferences } from "./../lib/api";
@@ -19,6 +20,7 @@ import {
   minutesFromTime,
   minutesToTime,
   startOfDay,
+  startOfWeek,
   toDateKey,
   zonedDateKey,
 } from "./../lib/date";
@@ -37,6 +39,8 @@ import type {
   Attachment,
   Calendar,
   CalendarEvent,
+  CalendarNote,
+  CalendarNoteDraft,
   CalendarView,
   DeleteScope,
   EditorState,
@@ -48,6 +52,8 @@ import type {
 
 const LAST_START_MINUTES = 23 * 60 + 30;
 const LAST_END_MINUTES = 23 * 60 + 59;
+// Keep 48 in sync with TimeGridView's HOUR_HEIGHT.
+const NOTE_GRID_HEIGHT = 24 * 48;
 
 type MoveScope = "all" | "future" | "single";
 
@@ -72,6 +78,10 @@ export default function CalendarPage({
     fromDateKey(zonedDateKey(new Date(), user.time_zone)),
   );
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [notes, setNotes] = useState<CalendarNote[]>([]);
+  const [noteEditor, setNoteEditor] = useState<{
+    note?: CalendarNote;
+  } | null>(null);
   const [calendars, setCalendars] = useState<Calendar[]>([]);
   const [calendarId, setCalendarId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -84,6 +94,7 @@ export default function CalendarPage({
   const [editor, setEditor] = useState<EditorState | null>(null);
   // Selection saved on the account; read once on load, then kept in visibleIds.
   const savedCalendarIds = useRef(user.visible_calendar_ids);
+  const notesLoadRequestRef = useRef(0);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [moveScope, setMoveScope] = useState<MoveScope>("all");
   const [isApplyingMove, setIsApplyingMove] = useState(false);
@@ -130,6 +141,31 @@ export default function CalendarPage({
     (draft: EventDraft, calendarId: string) =>
       draftToPayload(draft, calendarId, user.time_zone),
     [user.time_zone],
+  );
+
+  const noteWeekStart = toDateKey(startOfWeek(cursor));
+  const loadNotes = useCallback(
+    async (silent = false) => {
+      const requestId = ++notesLoadRequestRef.current;
+      if (view !== "week") {
+        setNotes([]);
+        return;
+      }
+
+      try {
+        const next = await api.listNotes(noteWeekStart);
+        if (requestId === notesLoadRequestRef.current) {
+          setNotes(next);
+        }
+      } catch (error) {
+        if (!silent && requestId === notesLoadRequestRef.current) {
+          notify.error(
+            error instanceof Error ? error.message : "Could not load notes.",
+          );
+        }
+      }
+    },
+    [noteWeekStart, view],
   );
 
   // One fetch of all accessible events, filtered to the visible calendars.
@@ -203,6 +239,10 @@ export default function CalendarPage({
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  useEffect(() => {
+    void loadNotes();
+  }, [loadNotes]);
 
   const timeZoneRef = useRef(user.time_zone);
   useEffect(() => {
@@ -295,7 +335,10 @@ export default function CalendarPage({
               : [];
         setVisibleIds(nextVisible);
 
-        await loadVisibleEvents(nextVisible, silent);
+        await Promise.all([
+          loadVisibleEvents(nextVisible, silent),
+          loadNotes(silent),
+        ]);
       } catch (error) {
         if (!silent) {
           setLoadError(
@@ -304,7 +347,7 @@ export default function CalendarPage({
         }
       }
     },
-    [calendarId, calendars, visibleIds, loadVisibleEvents],
+    [calendarId, calendars, visibleIds, loadVisibleEvents, loadNotes],
   );
 
   // Background refresh: picks up calendars and events changed by other users
@@ -398,6 +441,16 @@ export default function CalendarPage({
     const rangeEnd = toDateKey(days[days.length - 1]);
     return expandRecurringEvents(events, rangeStart, rangeEnd);
   }, [days, events]);
+
+  const visibleNotes = useMemo(
+    () =>
+      notes.filter(
+        (note) =>
+          note.week_start === noteWeekStart &&
+          visibleIds.includes(note.calendar_id),
+      ),
+    [notes, noteWeekStart, visibleIds],
+  );
 
   const runSearch = useCallback(async () => {
     if (!searchActiveRef.current || searchInFlightRef.current) {
@@ -574,6 +627,94 @@ export default function CalendarPage({
       allDay: true,
     });
   }, []);
+
+  const openCreateNote = useCallback(() => setNoteEditor({}), []);
+
+  const openEditNote = useCallback((note: CalendarNote) => {
+    setNoteEditor({ note });
+  }, []);
+
+  const closeNoteEditor = useCallback(() => setNoteEditor(null), []);
+
+  const handleSaveNote = useCallback(
+    async (draft: CalendarNoteDraft, removedAttachmentIds: string[]) => {
+      if (!noteEditor) {
+        return;
+      }
+
+      if (noteEditor.note) {
+        const updated = await api.updateNote(noteEditor.note.id, draft);
+        for (const attachmentId of removedAttachmentIds) {
+          await api.deleteAttachment(attachmentId);
+        }
+        const saved =
+          removedAttachmentIds.length > 0
+            ? {
+                ...updated,
+                attachments: updated.attachments.filter(
+                  (attachment) => !removedAttachmentIds.includes(attachment.id),
+                ),
+              }
+            : updated;
+        setNotes((current) =>
+          current.map((note) => (note.id === saved.id ? saved : note)),
+        );
+      } else {
+        const saved = await api.createNote({
+          ...draft,
+          week_start: noteWeekStart,
+          x: 0.4,
+          y: (NOTE_GRID_HEIGHT - 112) / (2 * NOTE_GRID_HEIGHT),
+          width: 0.2,
+          height: 112,
+        });
+        setNotes((current) => [...current, saved]);
+      }
+
+      setNoteEditor(null);
+      notify.success(noteEditor.note ? "Note saved." : "Note created.");
+    },
+    [noteEditor, noteWeekStart],
+  );
+
+  const handleMoveNote = useCallback(
+    (id: string, position: Pick<CalendarNote, "x" | "y">) => {
+      setNotes((current) =>
+        current.map((note) => (note.id === id ? { ...note, ...position } : note)),
+      );
+      void api.updateNotePosition(id, position).catch((error: unknown) => {
+        notify.error(error instanceof Error ? error.message : "Could not move note.");
+        void loadNotes(true);
+      });
+    },
+    [loadNotes],
+  );
+
+  const handleResizeNote = useCallback(
+    (id: string, width: number, height: number) => {
+      setNotes((current) =>
+        current.map((note) => (note.id === id ? { ...note, width, height } : note)),
+      );
+      void api.updateNotePosition(id, { width, height }).catch((error: unknown) => {
+        notify.error(error instanceof Error ? error.message : "Could not resize note.");
+        void loadNotes(true);
+      });
+    },
+    [loadNotes],
+  );
+
+  const handleDeleteNote = useCallback(async () => {
+    if (!noteEditor?.note) {
+      return;
+    }
+
+    await api.deleteNote(noteEditor.note.id);
+    setNotes((current) =>
+      current.filter((note) => note.id !== noteEditor.note?.id),
+    );
+    setNoteEditor(null);
+    notify.success("Note deleted.");
+  }, [noteEditor]);
 
   const openEdit = useCallback(
     (event: CalendarEvent) => {
@@ -916,6 +1057,15 @@ export default function CalendarPage({
     [],
   );
 
+  const handleNoteAttachmentsChange = useCallback(
+    (noteId: string, attachments: Attachment[]) => {
+      setNotes((current) =>
+        current.map((note) => (note.id === noteId ? { ...note, attachments } : note)),
+      );
+    },
+    [],
+  );
+
   const handleShowDay = (date: Date) => {
     setCursor(startOfDay(date));
     handleViewChange("day");
@@ -1242,6 +1392,7 @@ export default function CalendarPage({
         onToday={() => setCursor(fromDateKey(zonedDateKey(new Date(), user.time_zone)))}
         onViewChange={handleViewChange}
         onNew={() => openCreate(cursor)}
+        onNewNote={openCreateNote}
         onInvitationHandled={() => void refreshCalendars()}
         search={eventSearchForm}
       />
@@ -1401,10 +1552,14 @@ export default function CalendarPage({
               <TimeGridView
                 days={days}
                 events={visibleEvents}
+                notes={visibleNotes}
                 calendarsById={calendarsById}
                 timeZone={user.time_zone}
                 onCreate={openCreate}
                 onCreateAllDay={openCreateAllDay}
+                onEditNote={openEditNote}
+                onMoveNote={handleMoveNote}
+                onResizeNote={handleResizeNote}
                 onEdit={openEdit}
                 onMoveEvent={handleMoveEvent}
               />
@@ -1423,6 +1578,19 @@ export default function CalendarPage({
           onSave={handleSave}
           onDelete={handleDelete}
           onAttachmentsChange={handleAttachmentsChange}
+        />
+      )}
+
+      {noteEditor && (
+        <NoteModal
+          key={noteEditor.note?.id ?? "new-note"}
+          note={noteEditor.note}
+          calendars={calendars}
+          defaultCalendarId={defaultEventCalendarId}
+          onClose={closeNoteEditor}
+          onSave={handleSaveNote}
+          onDelete={handleDeleteNote}
+          onAttachmentsChange={handleNoteAttachmentsChange}
         />
       )}
 
