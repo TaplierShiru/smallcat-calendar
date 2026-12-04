@@ -793,6 +793,11 @@ button:focus-visible {
   color: var(--text);
 }
 
+.header-new-note {
+  border-color: var(--line);
+  color: var(--accent);
+}
+
 .btn-delete {
   margin-right: auto;
   background: transparent;
@@ -2194,8 +2199,15 @@ button:focus-visible {
 }
 
 .timegrid-columns {
+  position: relative;
   flex: 1;
   display: grid;
+}
+
+.timegrid-note-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .timegrid-col {
@@ -2262,6 +2274,170 @@ button:focus-visible {
   cursor: pointer;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   transition: filter 0.12s ease, box-shadow 0.12s ease;
+}
+
+.calendar-sticky-note {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  min-height: 72px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+  resize: both;
+  pointer-events: auto;
+}
+
+.calendar-sticky-note.is-dragging {
+  border-style: dashed;
+  opacity: 0.28;
+}
+
+.note-color-yellow {
+  background: #fff3c4;
+  color: #66551f;
+}
+
+.note-color-blue {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
+.note-color-green {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.note-color-pink {
+  background: #fce7f3;
+  color: #831843;
+}
+
+.note-color-purple {
+  background: #ede9fe;
+  color: #4c1d95;
+}
+
+.calendar-sticky-note--ghost {
+  z-index: 6;
+  border: 2px dashed currentColor;
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.2) 0 8px,
+    rgba(15, 23, 42, 0.12) 8px 11px
+  );
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.calendar-sticky-note-header {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 42px;
+  padding: 4px 4px 0;
+}
+
+.calendar-sticky-note-grip {
+  flex: none;
+  width: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.06);
+  color: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+  text-align: center;
+  cursor: grab;
+}
+
+.calendar-sticky-note-grip:active {
+  cursor: grabbing;
+}
+
+.calendar-sticky-note-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.calendar-sticky-note-heading:hover,
+.calendar-sticky-note-content:hover {
+  background: transparent;
+  color: inherit;
+}
+
+.calendar-sticky-note-title {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-sticky-note-calendar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  overflow: hidden;
+  font-size: 0.62rem;
+  opacity: 0.8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-sticky-note-content {
+  display: -webkit-box;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  border: 0;
+  padding: 3px 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  text-align: left;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+
+.calendar-sticky-note-attachments {
+  display: flex;
+  align-items: center;
+  flex: none;
+  align-self: center;
+  margin-right: 4px;
+  border-radius: 999px;
+  padding: 2px 5px;
+  background: rgba(15, 23, 42, 0.06);
+  font-size: 0.64rem;
+  opacity: 0.8;
+  white-space: nowrap;
 }
 
 .timegrid-event:hover {
@@ -2646,6 +2822,38 @@ button:focus-visible {
   background: var(--surface-muted);
 }
 
+.note-modal {
+  width: min(460px, 100%);
+}
+
+.note-modal-hint {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.note-color-picker {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.2rem 0.25rem;
+}
+
+.note-color-option {
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.note-color-option.is-selected {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+
+.note-delete {
+  margin-right: auto;
+}
+
 /* Delete confirmation ------------------------------------------------ */
 
 .confirm-dialog {
@@ -2897,6 +3105,14 @@ button:focus-visible {
 
   .btn-primary {
     padding: 0.55rem 0.65rem;
+  }
+
+  .header-new-note {
+    padding: 0.55rem 0.65rem;
+  }
+
+  .header-new-note span {
+    display: none;
   }
 
   .view-switcher button {

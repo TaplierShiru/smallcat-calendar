@@ -44,7 +44,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     version=settings.version,
-    description="REST API for scheduling calendar events and event attachments.",
+    description="REST API for calendars, events, sticky notes, and attachments.",
     lifespan=lifespan,
 )
 

@@ -27,7 +27,12 @@ import {
   type DaySegment,
 } from "../lib/events";
 import { layoutIntervals } from "../lib/layout";
-import type { Calendar, CalendarEvent, EventSchedule } from "../types";
+import type {
+  Calendar,
+  CalendarEvent,
+  CalendarNote,
+  EventSchedule,
+} from "../types";
 
 // Keep in sync with --hour-height in index.css (grid lines are drawn in CSS).
 const HOUR_HEIGHT = 48;
@@ -40,10 +45,17 @@ const LAST_END_MINUTES = 23 * 60 + 59;
 interface TimeGridViewProps {
   days: Date[];
   events: CalendarEvent[];
+  notes: CalendarNote[];
   calendarsById: Map<string, Calendar>;
   timeZone: string;
   onCreate: (date: Date, start?: string) => void;
   onCreateAllDay: (date: Date) => void;
+  onEditNote: (note: CalendarNote) => void;
+  onMoveNote: (
+    id: string,
+    position: Pick<CalendarNote, "x" | "y">,
+  ) => void;
+  onResizeNote: (id: string, width: number, height: number) => void;
   onEdit: (event: CalendarEvent) => void;
   onMoveEvent: (event: CalendarEvent, schedule: EventSchedule) => void;
 }
@@ -55,20 +67,39 @@ interface DragState {
   sourceDateKey?: string;
 }
 
+interface NoteDragState {
+  id: string;
+  grabX: number;
+  grabY: number;
+}
+
+interface NoteDragPreview {
+  id: string;
+  x: number;
+  y: number;
+}
+
 export function TimeGridView({
   days,
   events,
+  notes,
   calendarsById,
   timeZone,
   onCreate,
   onCreateAllDay,
+  onEditNote,
+  onMoveNote,
+  onResizeNote,
   onEdit,
   onMoveEvent,
 }: TimeGridViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const noteDragRef = useRef<NoteDragState | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draggingNoteId, setDraggingNoteId] = useState<string | null>(null);
+  const [noteDragPreview, setNoteDragPreview] = useState<NoteDragPreview | null>(null);
   const [dragOverDay, setDragOverDay] = useState<string | null>(null);
   const [dragOverAllDay, setDragOverAllDay] = useState<string | null>(null);
   const [dragPreview, setDragPreview] = useState<{
@@ -80,6 +111,9 @@ export function TimeGridView({
   const firstDayKey = days[0] ? toDateKey(days[0]) : "";
   const draggedEvent = draggingId
     ? (events.find((event) => event.id === draggingId) ?? null)
+    : null;
+  const draggedNote = draggingNoteId
+    ? (notes.find((note) => note.id === draggingNoteId) ?? null)
     : null;
 
   useEffect(() => {
@@ -101,7 +135,11 @@ export function TimeGridView({
   };
 
   const handleColumnClick = (clickEvent: MouseEvent<HTMLDivElement>, day: Date) => {
-    if ((clickEvent.target as HTMLElement).closest(".timegrid-event")) {
+    if (
+      (clickEvent.target as HTMLElement).closest(
+        ".timegrid-event, .calendar-sticky-note",
+      )
+    ) {
       return;
     }
 
@@ -133,6 +171,81 @@ export function TimeGridView({
     dragEvent.dataTransfer.effectAllowed = "move";
     setDraggingId(segment.event.id);
     setDragPreview(null);
+  };
+
+  const handleNoteDragStart = (
+    dragEvent: DragEvent<HTMLButtonElement>,
+    note: CalendarNote,
+  ) => {
+    // shortcut: HTML drag is mouse-first; use pointer dragging if touch support is needed.
+    const card = dragEvent.currentTarget.closest(".calendar-sticky-note");
+    const bounds = card?.getBoundingClientRect();
+    if (!bounds) {
+      return;
+    }
+
+    noteDragRef.current = {
+      id: note.id,
+      grabX: dragEvent.clientX - bounds.left,
+      grabY: dragEvent.clientY - bounds.top,
+    };
+    dragEvent.dataTransfer.setData("application/x-calendar-note", note.id);
+    dragEvent.dataTransfer.effectAllowed = "move";
+    setDraggingNoteId(note.id);
+    setNoteDragPreview(null);
+    setDragPreview(null);
+  };
+
+  const notePositionAt = (
+    dragEvent: DragEvent<HTMLDivElement>,
+    note: CalendarNote,
+  ) => {
+    const noteDrag = noteDragRef.current;
+    const layer = dragEvent.currentTarget
+      .closest(".timegrid-columns")
+      ?.querySelector<HTMLDivElement>(".timegrid-note-layer");
+    if (!noteDrag || !layer) {
+      return null;
+    }
+
+    const bounds = layer.getBoundingClientRect();
+    return {
+      x: Math.max(
+        0,
+        Math.min(
+          1 - note.width,
+          (dragEvent.clientX - bounds.left - noteDrag.grabX) / bounds.width,
+        ),
+      ),
+      y: Math.max(
+        0,
+        Math.min(
+          1 - note.height / layer.clientHeight,
+          (dragEvent.clientY - bounds.top - noteDrag.grabY) / bounds.height,
+        ),
+      ),
+    };
+  };
+
+  const handleNoteDragOver = (dragEvent: DragEvent<HTMLDivElement>) => {
+    const noteDrag = noteDragRef.current;
+    if (!noteDrag) {
+      return;
+    }
+    dragEvent.preventDefault();
+    dragEvent.stopPropagation();
+    dragEvent.dataTransfer.dropEffect = "move";
+
+    const note = notes.find((item) => item.id === noteDrag.id);
+    const position = note ? notePositionAt(dragEvent, note) : null;
+    setNoteDragPreview(position ? { id: noteDrag.id, ...position } : null);
+  };
+
+  const handleNoteDragEnd = () => {
+    noteDragRef.current = null;
+    setDraggingNoteId(null);
+    setNoteDragPreview(null);
+    setDragOverDay(null);
   };
 
   const handleDragStartAllDay = (
@@ -185,7 +298,33 @@ export function TimeGridView({
     return { startMinutes, endMinutes: startMinutes + duration };
   };
 
+  const handleNoteDrop = (dropEvent: DragEvent<HTMLDivElement>) => {
+    const noteDrag = noteDragRef.current;
+    if (!noteDrag) {
+      return;
+    }
+
+    dropEvent.preventDefault();
+    dropEvent.stopPropagation();
+    const note = notes.find((item) => item.id === noteDrag.id);
+    const position = note ? notePositionAt(dropEvent, note) : null;
+    setDragOverDay(null);
+    setDragPreview(null);
+    noteDragRef.current = null;
+    setDraggingNoteId(null);
+    setNoteDragPreview(null);
+
+    if (note && position) {
+      onMoveNote(note.id, position);
+    }
+  };
+
   const handleTimeDrop = (dropEvent: DragEvent<HTMLDivElement>, day: Date) => {
+    if (noteDragRef.current) {
+      handleNoteDrop(dropEvent);
+      return;
+    }
+
     dropEvent.preventDefault();
     dropEvent.stopPropagation();
     setDragOverDay(null);
@@ -379,7 +518,12 @@ export function TimeGridView({
             ))}
           </div>
 
-          <div className="timegrid-columns" style={gridStyle}>
+          <div
+            className="timegrid-columns"
+            style={gridStyle}
+            onDragOver={handleNoteDragOver}
+            onDrop={handleNoteDrop}
+          >
             {days.map((day) => {
               const dateKey = toDateKey(day);
               const isToday = dateKey === todayKey;
@@ -410,6 +554,11 @@ export function TimeGridView({
                   }`}
                   onClick={(clickEvent) => handleColumnClick(clickEvent, day)}
                   onDragOver={(dragEvent) => {
+                    if (noteDragRef.current) {
+                      handleNoteDragOver(dragEvent);
+                      return;
+                    }
+
                     const drag = dragRef.current;
                     if (drag?.kind !== "timed") {
                       return;
@@ -534,9 +683,150 @@ export function TimeGridView({
                       </button>
                     );
                   })}
+
                 </div>
               );
             })}
+
+            {days.length === 7 && (
+              <div className="timegrid-note-layer" aria-label="Sticky notes">
+                {notes.map((note) => {
+                  const calendar = calendarsById.get(note.calendar_id);
+                  return (
+                    <div
+                      key={note.id}
+                      className={`calendar-sticky-note note-color-${note.color}${
+                        draggingNoteId === note.id ? " is-dragging" : ""
+                      }`}
+                      style={{
+                        top: `${note.y * 100}%`,
+                        left: `${note.x * 100}%`,
+                        width: `${note.width * 100}%`,
+                        maxWidth: `${(1 - note.x) * 100}%`,
+                        height: note.height,
+                      }}
+                      role="group"
+                      aria-label={`Note: ${note.title}`}
+                      onPointerUp={(pointerEvent) => {
+                        const bounds = pointerEvent.currentTarget.getBoundingClientRect();
+                        const layer = pointerEvent.currentTarget.parentElement;
+                        if (!layer) {
+                          return;
+                        }
+                        const width = Math.min(
+                          1 - note.x,
+                          Math.max(0.08, bounds.width / layer.clientWidth),
+                        );
+                        const height = Math.min(
+                          layer.clientHeight * (1 - note.y),
+                          Math.max(72, bounds.height),
+                        );
+                        if (
+                          Math.abs(width - note.width) > 0.01 ||
+                          Math.abs(height - note.height) > 1
+                        ) {
+                          onResizeNote(note.id, width, height);
+                        }
+                      }}
+                    >
+                      <div className="calendar-sticky-note-header">
+                        <button
+                          type="button"
+                          className="calendar-sticky-note-grip"
+                          draggable
+                          title="Drag to move; resize from the bottom-right corner"
+                          aria-label="Move note. Use arrow keys to reposition."
+                          onDragStart={(dragEvent) =>
+                            handleNoteDragStart(dragEvent, note)
+                          }
+                          onDragEnd={handleNoteDragEnd}
+                          onKeyDown={(keyEvent) => {
+                            const horizontalStep = 0.025;
+                            const verticalStep = 24 / (HOURS_IN_DAY * HOUR_HEIGHT);
+                            let x = note.x;
+                            let y = note.y;
+                            if (keyEvent.key === "ArrowLeft") {
+                              x = Math.max(0, note.x - horizontalStep);
+                            } else if (keyEvent.key === "ArrowRight") {
+                              x = Math.min(
+                                1 - note.width,
+                                note.x + horizontalStep,
+                              );
+                            } else if (keyEvent.key === "ArrowUp") {
+                              y = Math.max(0, note.y - verticalStep);
+                            } else if (keyEvent.key === "ArrowDown") {
+                              y = Math.min(
+                                1 - note.height / (HOURS_IN_DAY * HOUR_HEIGHT),
+                                note.y + verticalStep,
+                              );
+                            } else {
+                              return;
+                            }
+                            keyEvent.preventDefault();
+                            onMoveNote(note.id, { x, y });
+                          }}
+                        >
+                          ⠿
+                        </button>
+                        <button
+                          type="button"
+                          className="calendar-sticky-note-heading"
+                          aria-label={`Edit note: ${note.title}`}
+                          title="Edit note"
+                          onClick={() => onEditNote(note)}
+                        >
+                          <strong className="calendar-sticky-note-title">
+                            {note.title}
+                          </strong>
+                          <span className="calendar-sticky-note-calendar">
+                            <span
+                              className={`calendar-dot event-${calendar?.color ?? "blue"}`}
+                              aria-hidden="true"
+                            />
+                            {calendar?.name ?? "Calendar unavailable"}
+                          </span>
+                        </button>
+                        {note.attachments.length > 0 && (
+                          <span
+                            className="calendar-sticky-note-attachments"
+                            aria-label={`${note.attachments.length} attachments`}
+                            title={`${note.attachments.length} attachments`}
+                          >
+                            📎 {note.attachments.length}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="calendar-sticky-note-content"
+                        aria-label={`Edit notes for ${note.title}`}
+                        title="Edit note"
+                        onClick={() => onEditNote(note)}
+                      >
+                        {note.notes}
+                      </button>
+                    </div>
+                  );
+                })}
+                {draggedNote && noteDragPreview && (
+                  <div
+                    className={`calendar-sticky-note calendar-sticky-note--ghost note-color-${draggedNote.color}`}
+                    style={{
+                      top: `${noteDragPreview.y * 100}%`,
+                      left: `${noteDragPreview.x * 100}%`,
+                      width: `${draggedNote.width * 100}%`,
+                      maxWidth: `${(1 - noteDragPreview.x) * 100}%`,
+                      height: draggedNote.height,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <strong className="calendar-sticky-note-title">
+                      {draggedNote.title}
+                    </strong>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

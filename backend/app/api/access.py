@@ -4,12 +4,13 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Attachment, Calendar, CalendarMember, Event, User
+from app.models import Attachment, Calendar, CalendarMember, CalendarNote, Event, User
 from app.schemas import CalendarRole
 
 CalendarAccess = tuple[Calendar, CalendarRole]
 EventAccess = tuple[Event, Calendar, CalendarRole]
-AttachmentAccess = tuple[Attachment, Event, Calendar, CalendarRole]
+NoteAccess = tuple[CalendarNote, Calendar, CalendarRole]
+AttachmentAccess = tuple[Attachment, Event | CalendarNote, Calendar, CalendarRole]
 
 
 def _role_for_calendar(
@@ -68,6 +69,22 @@ def get_event_access(db: Session, event_id: str, user: User) -> EventAccess:
     return event, calendar, role
 
 
+def get_note_access(db: Session, note_id: str, user: User) -> NoteAccess:
+    note = db.get(CalendarNote, note_id)
+    if note is None:
+        raise _not_found("Note not found")
+
+    calendar = db.get(Calendar, note.calendar_id)
+    if calendar is None:
+        raise _not_found("Note not found")
+
+    role = _role_for_calendar(db, calendar, user)
+    if role is None:
+        raise _not_found("Note not found")
+
+    return note, calendar, role
+
+
 def get_attachment_access(
     db: Session, attachment_id: str, user: User
 ) -> AttachmentAccess:
@@ -75,11 +92,15 @@ def get_attachment_access(
     if attachment is None:
         raise _not_found("Attachment not found")
 
-    event = db.get(Event, attachment.event_id)
-    if event is None:
+    parent: Event | CalendarNote | None
+    if attachment.event_id is not None:
+        parent = db.get(Event, attachment.event_id)
+    else:
+        parent = db.get(CalendarNote, attachment.note_id)
+    if parent is None:
         raise _not_found("Attachment not found")
 
-    calendar = db.get(Calendar, event.calendar_id)
+    calendar = db.get(Calendar, parent.calendar_id)
     if calendar is None:
         raise _not_found("Attachment not found")
 
@@ -87,7 +108,7 @@ def get_attachment_access(
     if role is None:
         raise _not_found("Attachment not found")
 
-    return attachment, event, calendar, role
+    return attachment, parent, calendar, role
 
 
 def require_editor(role: CalendarRole) -> None:

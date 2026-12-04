@@ -26,6 +26,7 @@ frontend/
 │   │   ├── LoginPage.tsx
 │   │   ├── MiniCalendar.tsx
 │   │   ├── MonthView.tsx
+│   │   ├── NoteModal.tsx
 │   │   ├── NotificationsBell.tsx
 │   │   ├── NotificationStack.tsx
 │   │   ├── SettingsModal.tsx
@@ -61,6 +62,9 @@ frontend/
   run only while the app is open.
 - Calendar and event data refresh in the background every five seconds while
   the page is visible.
+- Sticky notes are saved per calendar and Monday-starting week, including their
+  free position and size. Their attachments use the same storage and upload limit
+  as event attachments.
 
 The backend README contains the full API reference and payload details.
 

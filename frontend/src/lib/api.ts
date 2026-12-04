@@ -5,6 +5,10 @@ import type {
   CalendarInvitation,
   CalendarInvitationCreated,
   CalendarMember,
+  CalendarNotePayload,
+  CalendarNotePosition,
+  CalendarNoteRecord,
+  CalendarNoteUpdatePayload,
   CalendarPayload,
   CalendarRole,
   CalendarView,
@@ -143,6 +147,36 @@ export const api = {
         ? `/api/events?calendar_id=${encodeURIComponent(calendarId)}`
         : "/api/events",
     ),
+
+  listNotes: (weekStart: string) =>
+    request<CalendarNoteRecord[]>(
+      `/api/notes?week_start=${encodeURIComponent(weekStart)}`,
+    ),
+
+  createNote: (payload: CalendarNotePayload) =>
+    request<CalendarNoteRecord>("/api/notes", jsonRequest("POST", payload)),
+
+  updateNote: (id: string, payload: CalendarNoteUpdatePayload) =>
+    request<CalendarNoteRecord>(`/api/notes/${id}`, jsonRequest("PUT", payload)),
+
+  updateNotePosition: (id: string, payload: Partial<CalendarNotePosition>) =>
+    request<CalendarNoteRecord>(
+      `/api/notes/${id}/position`,
+      jsonRequest("PATCH", payload),
+    ),
+
+  uploadNoteAttachment: (noteId: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+
+    return request<Attachment>(`/api/notes/${noteId}/attachments`, {
+      method: "POST",
+      body,
+    });
+  },
+
+  deleteNote: (id: string) =>
+    request<void>(`/api/notes/${id}`, { method: "DELETE" }),
 
   createEvent: (payload: EventPayload) =>
     request<CalendarEvent>("/api/events", jsonRequest("POST", payload)),

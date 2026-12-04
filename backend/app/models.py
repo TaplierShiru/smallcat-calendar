@@ -8,6 +8,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     Time,
@@ -102,6 +103,9 @@ class Calendar(Base):
         back_populates="calendar", cascade="all, delete-orphan", passive_deletes=True
     )
     events: Mapped[list["Event"]] = relationship(
+        back_populates="calendar", cascade="all, delete-orphan", passive_deletes=True
+    )
+    notes: Mapped[list["CalendarNote"]] = relationship(
         back_populates="calendar", cascade="all, delete-orphan", passive_deletes=True
     )
     invitations: Mapped[list["CalendarInvitation"]] = relationship(
@@ -216,12 +220,63 @@ class Event(Base):
     )
 
 
+class CalendarNote(Base):
+    __tablename__ = "calendar_notes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    calendar_id: Mapped[str] = mapped_column(
+        ForeignKey("calendars.id", ondelete="CASCADE"), nullable=False
+    )
+    week_start: Mapped[date_type] = mapped_column(Date, nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    color: Mapped[str] = mapped_column(String(16), nullable=False, default="green")
+    x: Mapped[float] = mapped_column(nullable=False, default=0.4)
+    y: Mapped[float] = mapped_column(nullable=False, default=0.4513888889)
+    width: Mapped[float] = mapped_column(nullable=False, default=0.2)
+    height: Mapped[float] = mapped_column(nullable=False, default=112)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        default=utcnow,
+        onupdate=utcnow,
+    )
+
+    calendar: Mapped[Calendar] = relationship(back_populates="notes")
+    attachments: Mapped[list["Attachment"]] = relationship(
+        back_populates="note", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "color IN ('yellow', 'blue', 'green', 'pink', 'purple')",
+            name="calendar_note_color",
+        ),
+        CheckConstraint("x >= 0 AND x + width <= 1", name="calendar_note_x_bounds"),
+        CheckConstraint(
+            "y >= 0 AND y + height / 1152.0 <= 1", name="calendar_note_y_bounds"
+        ),
+        CheckConstraint("width > 0 AND width <= 1", name="calendar_note_width"),
+        CheckConstraint(
+            "height >= 72 AND height <= 1152", name="calendar_note_height"
+        ),
+        Index("ix_calendar_notes_calendar_week", "calendar_id", "week_start"),
+    )
+
+
 class Attachment(Base):
     __tablename__ = "attachments"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
-    event_id: Mapped[str] = mapped_column(
-        ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True
+    event_id: Mapped[str | None] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    note_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendar_notes.id", ondelete="CASCADE"), nullable=True, index=True
     )
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     content_type: Mapped[str] = mapped_column(
@@ -233,4 +288,13 @@ class Attachment(Base):
         DateTime(timezone=True), nullable=False, default=utcnow
     )
 
-    event: Mapped[Event] = relationship(back_populates="attachments")
+    event: Mapped[Event | None] = relationship(back_populates="attachments")
+    note: Mapped[CalendarNote | None] = relationship(back_populates="attachments")
+
+    __table_args__ = (
+        CheckConstraint(
+            "(event_id IS NOT NULL AND note_id IS NULL) OR "
+            "(event_id IS NULL AND note_id IS NOT NULL)",
+            name="attachment_one_parent",
+        ),
+    )

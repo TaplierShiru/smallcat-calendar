@@ -27,7 +27,7 @@ backend/
 │   ├── main.py            # FastAPI app, CORS, lifespan, health endpoint
 │   ├── config.py          # CALENDAR_* environment settings
 │   ├── database.py        # Engine and session factory
-│   ├── models.py          # User, session, calendar, event, attachment models
+│   ├── models.py          # User, session, calendar, event, note, attachment models
 │   ├── schemas.py         # Request/response models
 │   ├── security.py        # Password hashing and session tokens
 │   ├── utils.py           # Email normalization and shared helpers
@@ -41,6 +41,7 @@ backend/
 │       ├── calendars.py   # Calendar CRUD, members, invitations
 │       ├── invitations.py # Accept or decline invitations
 │       ├── events.py      # Calendar-scoped event CRUD
+│       ├── notes.py       # Calendar- and week-scoped sticky notes
 │       ├── attachments.py # Upload, download, delete files
 │       ├── access.py      # Calendar/event role checks
 │       ├── deps.py        # DB/storage/current-user dependencies
@@ -171,6 +172,24 @@ PNG, JPEG, GIF, WebP, or AVIF images and use the same upload size limit as attac
 
 Roles are `owner`, `editor`, and `viewer`. Owners manage the calendar, members, and
 invitations; editors create and change events; viewers are read-only.
+
+### Sticky notes
+
+| Method | Path                               | Description |
+| ------ | ---------------------------------- | ----------- |
+| GET    | `/api/notes?week_start=YYYY-MM-DD` | List notes for a Monday-starting week (`calendar_id` is an optional filter) |
+| POST   | `/api/notes`                       | Create a note |
+| PUT    | `/api/notes/{note_id}`             | Update its text, color, or calendar |
+| PATCH  | `/api/notes/{note_id}/position`    | Save its position or size |
+| POST   | `/api/notes/{note_id}/attachments` | Upload an attachment |
+| GET    | `/api/notes/{note_id}/attachments` | List attachments |
+| DELETE | `/api/notes/{note_id}`             | Delete a note |
+
+Notes belong to one calendar and one week, identified by `week_start` (Monday).
+Their `x`, `y`, and `width` values are fractions of the week canvas; `height` is
+in pixels. Owners and editors can create or change notes; viewers can read them.
+Note attachments use the same upload limit, storage, download, and delete APIs as
+event attachments.
 
 ### Events, attachments, and system
 
