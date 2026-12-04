@@ -35,6 +35,7 @@ backend/
 │   ├── storage.py         # FileStorage protocol + local/S3 backends
 │   ├── cleanup.py         # Orphaned attachment and avatar cleanup
 │   └── api/
+│       ├── __init__.py    # Router assembly
 │       ├── auth.py        # Register, login, logout, current user, password
 │       ├── users.py       # Avatar upload, download, and removal
 │       ├── calendars.py   # Calendar CRUD, members, invitations
@@ -45,35 +46,75 @@ backend/
 │       ├── deps.py        # DB/storage/current-user dependencies
 │       └── serializers.py # Calendar response helpers
 ├── migrations/            # Alembic environment + versioned migrations
-├── tests/                 # Auth, access, calendar, event, attachment tests
+├── tests/                 # Pytest suite
+├── .python-version
 ├── alembic.ini
 ├── pyproject.toml         # Python dependencies (uv)
+├── uv.lock
 ├── Dockerfile.dev         # Dev image with hot reload
 └── Dockerfile.prod        # Multi-stage production image
 ```
 
 ## Authentication
 
-Auth uses HttpOnly cookie sessions. `POST /api/auth/register` and `POST /api/auth/login`
-set the `calendar_session` cookie; the frontend calls `GET /api/auth/me` on page load to
-restore the session. Registration requires a unique `username` (3–30 characters, ASCII
-letters, digits, `.`, `-`, `_`; case-insensitive) and also creates a default
-**My Calendar** owned by the new user. Login accepts the email or the username in the
-`login` field.
+Auth uses HttpOnly cookie sessions. Successful registration and login set the
+`calendar_session` cookie by default (configurable); the frontend calls
+`GET /api/auth/me` on page load to restore the session. Registration is currently
+disabled and returns `403`. When enabled, it requires a unique `username`
+(3–30 characters, ASCII letters, digits, `.`, `-`, `_`; case-insensitive) and
+creates a default **My Calendar** owned by the new user. Login accepts the email
+or username in the `login` field.
 
-All calendar and event endpoints require a session. Auth endpoints, the health check,
-metrics, and docs are public.
-
-Registration is currently disabled for the single-user deployment: `POST /api/auth/register`
-returns `403`. The guard is marked with a `TODO` in `app/api/auth.py`; remove it to
-re-enable sign-ups. To create the one account, temporarily remove the guard, register,
-then restore it:
+To add an account while registration is disabled, an operator with Docker access
+can run this from the repository root. Enter your own details to create the
+first account, or run it again for each additional user:
 
 ```bash
-curl -X POST http://localhost:8000/api/auth/register \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"you@example.com","username":"you","password":"password123"}'
+docker compose exec backend /opt/venv/bin/python -c '
+from getpass import getpass
+from sqlalchemy import select
+from app.database import SessionLocal
+from app.models import User
+from app.schemas import UserRegister
+from app.security import hash_password
+
+payload = UserRegister(
+    email=input("Email: "),
+    username=input("Username: "),
+    password=getpass("Password: "),
+)
+with SessionLocal() as db:
+    exists = db.scalar(
+        select(User.id).where(
+            (User.email == payload.email) | (User.username == payload.username)
+        )
+    )
+    if exists is not None:
+        raise SystemExit("Email or username already exists")
+    user = User(
+        email=payload.email,
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+    )
+    db.add(user)
+    db.commit()
+print("User created; My Calendar is created on first login.")
+'
 ```
+
+For production, use the same command body with
+`docker compose -f docker-compose.prod.yml --env-file .env.prod exec backend`
+instead. Use `/opt/venv/bin/python` because the application dependencies are in
+that virtual environment, not the system Python.
+
+The schema validates username/password rules and the password is hashed before
+storage. New users get their default calendar on first login. This is host-level
+provisioning; the app has no global admin role, and sharing roles are assigned
+per calendar.
+
+Calendar, event, user, and account endpoints require a session except for
+registration, login, and logout. The service root, health check, metrics, and
+OpenAPI docs are public.
 
 Passwords must be 8–120 characters. `display_name` is optional. Each user has an
 IANA `time_zone` (default `UTC`) that the profile form updates through
@@ -122,7 +163,7 @@ PNG, JPEG, GIF, WebP, or AVIF images and use the same upload size limit as attac
 | PUT    | `/api/calendars/{calendar_id}/members/{user_id}`    | Change a member's role (owner)                   |
 | DELETE | `/api/calendars/{calendar_id}/members/{user_id}`    | Remove a member (owner)                          |
 | GET    | `/api/calendars/{calendar_id}/invitations`          | List invitations (owner)                         |
-| POST   | `/api/calendars/{calendar_id}/invitations`          | Invite someone by email (owner)                  |
+| POST   | `/api/calendars/{calendar_id}/invitations`          | Create an invitation and return its token (owner) |
 | DELETE | `/api/calendars/{calendar_id}/invitations/{invitation_id}` | Revoke a pending invitation (owner)       |
 | POST   | `/api/invitations/{token_or_id}/accept`             | Accept an invitation (email token or invitation id) |
 | POST   | `/api/invitations/{token_or_id}/decline`            | Decline an invitation (email token or invitation id) |
@@ -135,7 +176,7 @@ invitations; editors create and change events; viewers are read-only.
 
 | Method | Path                                        | Description                                                  |
 | ------ | ------------------------------------------- | ------------------------------------------------------------ |
-| GET    | `/api/events`                               | List accessible events (`?calendar_id=&start=&end=` optional) |
+| GET    | `/api/events`                               | List events; optional calendar and inclusive date filters |
 | POST   | `/api/events`                               | Create an event (requires `calendar_id`)                     |
 | GET    | `/api/events/{event_id}`                    | Get one event                                                |
 | PUT    | `/api/events/{event_id}`                    | Replace an event (requires `calendar_id`)                    |
@@ -144,9 +185,12 @@ invitations; editors create and change events; viewers are read-only.
 | GET    | `/api/events/{event_id}/attachments`        | List an event's attachments                                  |
 | GET    | `/api/attachments/{attachment_id}/download` | Download an attachment                                       |
 | DELETE | `/api/attachments/{attachment_id}`          | Delete an attachment                                         |
+| GET    | `/`                                         | API service status and links to docs and health              |
 | GET    | `/api/health`                               | Health check (also pings the DB)                             |
 | GET    | `/metrics`                                  | Prometheus metrics (internal scrape)                         |
-| GET    | `/docs`                                     | Interactive OpenAPI documentation                            |
+| GET    | `/docs`                                     | Swagger UI                                                    |
+| GET    | `/redoc`                                    | ReDoc UI                                                      |
+| GET    | `/openapi.json`                             | OpenAPI schema                                                |
 
 Event payload and response fields:
 
@@ -233,12 +277,15 @@ in `app/api/`, include it in `app/api/__init__.py`, then generate a migration.
 ## Configuration
 
 All backend settings use the `CALENDAR_` prefix and are read from the environment.
+Compose overrides some defaults for container networking and storage paths.
 
 | Variable                           | Default                                       | Purpose                         |
 | ---------------------------------- | --------------------------------------------- | ------------------------------- |
+| `CALENDAR_APP_NAME`                | `Calendar API`                                | OpenAPI service name            |
+| `CALENDAR_VERSION`                 | `0.4.0`                                       | API version                     |
 | `CALENDAR_DATABASE_URL`            | `postgresql+psycopg://calendar:calendar@localhost:5432/calendar` | SQLAlchemy URL |
 | `CALENDAR_STORAGE_BACKEND`         | `local`                                       | `local` or `s3`                 |
-| `CALENDAR_STORAGE_DIR`             | `/data/files`                                 | Local attachment directory      |
+| `CALENDAR_STORAGE_DIR`             | `./data/files`                                | Local attachment directory (`/data/files` in Compose) |
 | `CALENDAR_MAX_UPLOAD_BYTES`        | `10485760`                                    | Maximum attachment size (10 MB) |
 | `CALENDAR_S3_BUCKET`               | empty                                         | S3 bucket name                  |
 | `CALENDAR_S3_REGION`               | empty                                         | S3 region                       |
