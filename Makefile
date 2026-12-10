@@ -1,4 +1,4 @@
-.PHONY: dev prod down down-prod logs logs-prod build test migrate revision cleanup-files
+.PHONY: dev prod down down-prod logs logs-prod build test frontend-build lint migrate revision cleanup-files
 
 # Start the development stack with hot reload (foreground).
 dev:
@@ -25,6 +25,14 @@ build:
 
 test:
 	docker compose run --rm backend uv run pytest
+
+# Build the frontend and run its TypeScript checks.
+frontend-build:
+	docker compose run --rm frontend npm run build
+
+# Run backend lint checks.
+lint:
+	docker compose run --rm backend uv run ruff check .
 
 # Apply pending database migrations.
 migrate:
