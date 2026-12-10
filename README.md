@@ -26,6 +26,7 @@ and its monitoring stack.
 ├── frontend/      # React application
 ├── monitoring/    # Prometheus and Grafana configuration
 ├── nginx/         # Host reverse-proxy template
+├── AGENTS.md      # Instructions for coding agents
 ├── .env.example
 ├── docker-compose.yml
 ├── docker-compose.prod.yml
@@ -34,6 +35,19 @@ and its monitoring stack.
 
 See [frontend/README.md](frontend/README.md) for the UI structure and
 [backend/README.md](backend/README.md) for the backend structure and API reference.
+
+## Working with agents
+
+This repository is developed with the assistance of several AI coding agents.
+A large part of the implementation, documentation, and tests was produced by
+these agents and reviewed by a human maintainer.
+
+[AGENTS.md](AGENTS.md) is the repository-level instruction file for coding agents.
+It describes the layout, the Make targets and validation steps, the backend and
+frontend conventions, and the operational rules of the project. Agents read it
+before starting work; human contributors can use it as a condensed map of the
+repository. The frontend and backend READMEs remain the detailed references for
+their respective parts.
 
 ## Development
 
