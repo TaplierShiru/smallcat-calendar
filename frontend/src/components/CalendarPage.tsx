@@ -98,6 +98,9 @@ export default function CalendarPage({
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [moveScope, setMoveScope] = useState<MoveScope>("all");
   const [isApplyingMove, setIsApplyingMove] = useState(false);
+  const [draggingEvent, setDraggingEvent] = useState<CalendarEvent | null>(null);
+  const [showDragHint, setShowDragHint] = useState(false);
+  const [isDragHintLeaving, setIsDragHintLeaving] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [searchCalendar, setSearchCalendar] = useState("all");
   const [searchCalendarOpen, setSearchCalendarOpen] = useState(false);
@@ -588,6 +591,40 @@ export default function CalendarPage({
   }, []);
 
   useEventReminders(events, user.time_zone);
+
+  const handleEventDragChange = useCallback(
+    (event: CalendarEvent | null) => setDraggingEvent(event),
+    [],
+  );
+
+  useEffect(() => {
+    if (!draggingEvent) {
+      return;
+    }
+
+    const clearDraggingEvent = () => setDraggingEvent(null);
+    window.addEventListener("dragend", clearDraggingEvent);
+    return () => window.removeEventListener("dragend", clearDraggingEvent);
+  }, [draggingEvent]);
+
+  useEffect(() => {
+    if (draggingEvent) {
+      setIsDragHintLeaving(false);
+      setShowDragHint(true);
+      return;
+    }
+
+    if (!showDragHint) {
+      return;
+    }
+
+    setIsDragHintLeaving(true);
+    const timer = window.setTimeout(() => {
+      setShowDragHint(false);
+      setIsDragHintLeaving(false);
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [draggingEvent, showDragHint]);
 
   const navigate = (direction: -1 | 1) => {
     setCursor((current) => {
@@ -1388,6 +1425,7 @@ export default function CalendarPage({
       <CalendarHeader
         cursor={cursor}
         view={view}
+        isDraggingEvent={draggingEvent !== null}
         onNavigate={navigate}
         onToday={() => setCursor(fromDateKey(zonedDateKey(new Date(), user.time_zone)))}
         onViewChange={handleViewChange}
@@ -1403,8 +1441,25 @@ export default function CalendarPage({
             cursor={cursor}
             view={view}
             timeZone={user.time_zone}
+            isDraggingEvent={draggingEvent !== null}
             onSelect={(date) => setCursor(startOfDay(date))}
           />
+
+          {showDragHint && (
+            <p
+              className={`drag-hint${isDragHintLeaving ? " is-leaving" : ""}`}
+              role="status"
+            >
+              <span className="drag-hint-icon" aria-hidden="true">
+                ⇄
+              </span>
+              <span className="drag-hint-text">
+                While dragging: use the <strong>mini-calendar</strong> arrows to
+                change month, hover a day to jump to that date, or the{" "}
+                <strong>Today</strong> button to jump to today.
+              </span>
+            </p>
+          )}
 
           <div className="calendar-list">
             <div className="calendar-list-head">
@@ -1547,6 +1602,8 @@ export default function CalendarPage({
                 onEdit={openEdit}
                 onShowDay={handleShowDay}
                 onMoveEvent={handleMoveEvent}
+                onEventDragChange={handleEventDragChange}
+                onNavigateMonth={navigate}
               />
             ) : (
               <TimeGridView
@@ -1562,6 +1619,8 @@ export default function CalendarPage({
                 onResizeNote={handleResizeNote}
                 onEdit={openEdit}
                 onMoveEvent={handleMoveEvent}
+                onEventDragChange={handleEventDragChange}
+                onNavigateWeek={navigate}
               />
             )}
           </div>

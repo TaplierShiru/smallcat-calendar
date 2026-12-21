@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { daysBetween, getMonthGrid, getWeekdayLabels, toDateKey, zonedDateKey } from "../lib/date";
 import {
@@ -17,9 +17,28 @@ interface MonthViewProps {
   onEdit: (event: CalendarEvent) => void;
   onShowDay: (date: Date) => void;
   onMoveEvent: (event: CalendarEvent, schedule: EventSchedule) => void;
+  onEventDragChange: (event: CalendarEvent | null) => void;
+  onNavigateMonth: (direction: -1 | 1) => void;
 }
 
 const MAX_VISIBLE_EVENTS = 3;
+const MONTH_NAV_HOVER_MS = 1000;
+const MONTH_NAV_WARN_MS = 2000;
+const MONTH_NAV_REPEAT_MS = 500;
+
+type MonthNavStage = "initial" | "warn" | "fast";
+
+const monthNavDelay = (stage: MonthNavStage) => {
+  if (stage === "warn") {
+    return MONTH_NAV_WARN_MS;
+  }
+  return stage === "fast" ? MONTH_NAV_REPEAT_MS : MONTH_NAV_HOVER_MS;
+};
+
+interface MonthDragOrigin {
+  event: CalendarEvent;
+  sourceKey: string;
+}
 
 export function MonthView({
   cursor,
@@ -30,16 +49,68 @@ export function MonthView({
   onEdit,
   onShowDay,
   onMoveEvent,
+  onEventDragChange,
+  onNavigateMonth,
 }: MonthViewProps) {
   const days = getMonthGrid(cursor);
   const todayKey = zonedDateKey(new Date(), timeZone);
   const displayedMonth = cursor.getMonth();
+  const gridKey = toDateKey(days[0]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOrigin, setDragOrigin] = useState<MonthDragOrigin | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const dragSourceRef = useRef<{ eventId: string; sourceKey: string } | null>(null);
-  const draggedEvent = draggingId
-    ? (events.find((event) => event.id === draggingId) ?? null)
-    : null;
+  const [monthNavHover, setMonthNavHover] = useState<-1 | 1 | null>(null);
+  const [monthNavStage, setMonthNavStage] = useState<MonthNavStage>("initial");
+  const dragSourceRef = useRef<{ event: CalendarEvent; sourceKey: string } | null>(null);
+  const monthNavTimerRef = useRef<number | null>(null);
+  const monthNavTimerDirectionRef = useRef<-1 | 1 | null>(null);
+  const monthNavHoveredRef = useRef<-1 | 1 | null>(null);
+  const monthNavStageRef = useRef<MonthNavStage>("initial");
+  const draggedEvent = dragOrigin?.event ?? null;
+  const hideOriginCell =
+    dragOrigin !== null &&
+    !days.some((day) => toDateKey(day) === dragOrigin.sourceKey);
+
+  const clearMonthNavTimer = () => {
+    if (monthNavTimerRef.current !== null) {
+      window.clearTimeout(monthNavTimerRef.current);
+      monthNavTimerRef.current = null;
+    }
+    monthNavTimerDirectionRef.current = null;
+  };
+
+  const resetMonthNav = () => {
+    clearMonthNavTimer();
+    monthNavHoveredRef.current = null;
+    monthNavStageRef.current = "initial";
+    setMonthNavStage("initial");
+    setMonthNavHover(null);
+  };
+
+  const scheduleMonthNav = (direction: -1 | 1, stage: MonthNavStage) => {
+    monthNavTimerDirectionRef.current = direction;
+    monthNavTimerRef.current = window.setTimeout(() => {
+      monthNavTimerRef.current = null;
+      monthNavTimerDirectionRef.current = null;
+      setDragOverKey(null);
+      const nextStage: MonthNavStage = stage === "initial" ? "warn" : "fast";
+      monthNavStageRef.current = nextStage;
+      setMonthNavStage(nextStage);
+      onNavigateMonth(direction);
+      if (monthNavHoveredRef.current === direction) {
+        scheduleMonthNav(direction, nextStage);
+      }
+    }, monthNavDelay(stage));
+  };
+
+  useEffect(
+    () => () => {
+      if (monthNavTimerRef.current !== null) {
+        window.clearTimeout(monthNavTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const handleDragStart = (
     dragEvent: DragEvent<HTMLButtonElement>,
@@ -48,14 +119,19 @@ export function MonthView({
   ) => {
     dragEvent.dataTransfer.setData("text/plain", event.id);
     dragEvent.dataTransfer.effectAllowed = "move";
-    dragSourceRef.current = { eventId: event.id, sourceKey };
+    dragSourceRef.current = { event, sourceKey };
+    setDragOrigin({ event, sourceKey });
     setDraggingId(event.id);
+    onEventDragChange(event);
   };
 
   const handleDragEnd = () => {
     dragSourceRef.current = null;
     setDraggingId(null);
+    setDragOrigin(null);
     setDragOverKey(null);
+    resetMonthNav();
+    onEventDragChange(null);
   };
 
   const handleDrop = (dropEvent: DragEvent<HTMLDivElement>, dateKey: string) => {
@@ -63,20 +139,73 @@ export function MonthView({
     dropEvent.stopPropagation();
     setDragOverKey(null);
     setDraggingId(null);
+    setDragOrigin(null);
+    resetMonthNav();
+    onEventDragChange(null);
 
     const source = dragSourceRef.current;
     dragSourceRef.current = null;
-
-    const eventId = dropEvent.dataTransfer.getData("text/plain");
-    const event = events.find((item) => item.id === eventId);
-    if (!event) {
+    if (!source) {
       return;
     }
 
-    const delta = daysBetween(source?.sourceKey ?? event.date, dateKey);
+    const event = source.event;
+    const delta = daysBetween(source.sourceKey, dateKey);
     if (delta !== 0) {
       onMoveEvent(event, shiftEventByDays(event, delta));
     }
+  };
+
+  const handleMonthNavDragOver = (
+    dragEvent: DragEvent<HTMLDivElement>,
+    direction: -1 | 1,
+  ) => {
+    if (!dragSourceRef.current) {
+      return;
+    }
+
+    dragEvent.preventDefault();
+    dragEvent.stopPropagation();
+    dragEvent.dataTransfer.dropEffect = "move";
+    setDragOverKey(null);
+    monthNavHoveredRef.current = direction;
+    setMonthNavHover(direction);
+
+    if (monthNavTimerRef.current !== null) {
+      if (monthNavTimerDirectionRef.current === direction) {
+        return;
+      }
+      clearMonthNavTimer();
+    }
+
+    scheduleMonthNav(direction, monthNavStageRef.current);
+  };
+
+  const handleMonthNavDragLeave = (
+    dragEvent: DragEvent<HTMLDivElement>,
+    direction: -1 | 1,
+  ) => {
+    if (
+      dragEvent.currentTarget.contains(
+        dragEvent.relatedTarget as Node | null,
+      )
+    ) {
+      return;
+    }
+
+    monthNavHoveredRef.current = null;
+    if (monthNavTimerDirectionRef.current === direction) {
+      clearMonthNavTimer();
+    }
+    monthNavStageRef.current = "initial";
+    setMonthNavStage("initial");
+    setMonthNavHover((current) => (current === direction ? null : current));
+  };
+
+  const handleMonthNavDrop = (dragEvent: DragEvent<HTMLDivElement>) => {
+    dragEvent.preventDefault();
+    dragEvent.stopPropagation();
+    handleDragEnd();
   };
 
   return (
@@ -91,7 +220,8 @@ export function MonthView({
 
       <div className="month-scroll">
         <div className="month-grid">
-          {days.map((day) => {
+          {[
+            ...days.map((day, index) => {
             const dateKey = toDateKey(day);
             const dayEvents = events
               .filter((event) => eventCoversDate(event, dateKey))
@@ -110,6 +240,9 @@ export function MonthView({
             }
             if (dateKey === todayKey) {
               cellClasses.push("is-today");
+            }
+            if (index % 7 === 6) {
+              cellClasses.push("is-sunday");
             }
             if (dragOverKey === dateKey) {
               cellClasses.push("is-drop-target");
@@ -195,7 +328,106 @@ export function MonthView({
                 </div>
               </div>
             );
-          })}
+            }),
+            ...(hideOriginCell && dragOrigin
+              ? [
+                  <div
+                    key={dragOrigin.sourceKey}
+                    className="month-cell is-drag-origin"
+                    aria-hidden="true"
+                  >
+                    <div className="month-day" />
+                    <div className="month-events">
+                      <button
+                        key={dragOrigin.event.id}
+                        type="button"
+                        draggable
+                        tabIndex={-1}
+                        className={`month-event event-${dragOrigin.event.color} is-dragging`}
+                        onDragEnd={handleDragEnd}
+                      >
+                        <span
+                          className={`event-calendar-bar event-${
+                            calendarsById.get(dragOrigin.event.calendar_id)?.color ??
+                            "blue"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="month-event-title">
+                          {dragOrigin.event.title}
+                        </span>
+                      </button>
+                    </div>
+                  </div>,
+                ]
+              : []),
+          ]}
+
+          {dragOrigin && (
+            <>
+              <div
+                key={`${gridKey}-prev`}
+                className={`calendar-nav-zone calendar-nav-zone--prev month-nav-zone${
+                  monthNavHover === -1 ? " is-active" : ""
+                }${monthNavStage === "warn" && monthNavHover === -1 ? " is-warn" : ""}${
+                  monthNavStage === "fast" && monthNavHover === -1 ? " is-fast" : ""
+                }`}
+                title="Hover to go to the previous month"
+                aria-hidden="true"
+                onDragOver={(dragEvent) => handleMonthNavDragOver(dragEvent, -1)}
+                onDragLeave={(dragEvent) => handleMonthNavDragLeave(dragEvent, -1)}
+                onDrop={handleMonthNavDrop}
+              >
+                <span className="calendar-nav-label">
+                  <span className="calendar-nav-arrow" aria-hidden="true">
+                    ←
+                  </span>
+                  Previous month
+                  {monthNavStage === "warn" && monthNavHover === -1 && (
+                    <span className="calendar-nav-hint">
+                      <span className="calendar-nav-warn-icon" aria-hidden="true">
+                        {"\u26A0\uFE0E"}
+                      </span>
+                      <span className="calendar-nav-hint-text">
+                        Keep hovering to speed up
+                      </span>
+                    </span>
+                  )}
+                </span>
+              </div>
+
+              <div
+                key={`${gridKey}-next`}
+                className={`calendar-nav-zone calendar-nav-zone--next month-nav-zone${
+                  monthNavHover === 1 ? " is-active" : ""
+                }${monthNavStage === "warn" && monthNavHover === 1 ? " is-warn" : ""}${
+                  monthNavStage === "fast" && monthNavHover === 1 ? " is-fast" : ""
+                }`}
+                title="Hover to go to the next month"
+                aria-hidden="true"
+                onDragOver={(dragEvent) => handleMonthNavDragOver(dragEvent, 1)}
+                onDragLeave={(dragEvent) => handleMonthNavDragLeave(dragEvent, 1)}
+                onDrop={handleMonthNavDrop}
+              >
+                <span className="calendar-nav-label">
+                  <span className="calendar-nav-arrow" aria-hidden="true">
+                    →
+                  </span>
+                  Next month
+                  {monthNavStage === "warn" && monthNavHover === 1 && (
+                    <span className="calendar-nav-hint">
+                      <span className="calendar-nav-warn-icon" aria-hidden="true">
+                        {"\u26A0\uFE0E"}
+                      </span>
+                      <span className="calendar-nav-hint-text">
+                        Keep hovering to speed up
+                      </span>
+                    </span>
+                  )}
+                </span>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </section>

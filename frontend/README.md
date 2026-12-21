@@ -65,6 +65,20 @@ frontend/
 - Sticky notes are saved per calendar and Monday-starting week, including their
   free position and size. Their attachments use the same storage and upload limit
   as event attachments.
+- In day, week, and month views, dragging an event onto the previous/next
+  navigation zone along the left or right edge of the grid navigates to the
+  previous or next day, week, or month after a one-second hover, keeping the
+  drag active so the event can be dropped in the new range. Continuing to hover
+  shows a "Keep hovering to speed up" hint and advances the range again after
+  two seconds, then advances every half second.
+- While dragging an event, hovering over the Today button navigates to today in
+  the current view, hovering over a day in the mini-calendar navigates to that
+  date after a short delay, and hovering over the mini-calendar previous/next
+  arrows changes the displayed month (repeatedly while held); dropping on any
+  of those targets performs the same navigation. The Today button, mini-calendar
+  days, and month arrows are highlighted during the drag, and a hint explaining
+  these shortcuts appears below the mini-calendar with an entrance and exit
+  animation.
 
 The backend README contains the full API reference and payload details.
 

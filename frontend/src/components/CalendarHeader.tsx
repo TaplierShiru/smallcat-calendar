@@ -1,12 +1,15 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { formatRangeTitle } from "../lib/date";
 import { NotificationsBell } from "./NotificationsBell";
 import type { CalendarView } from "../types";
 
+const TODAY_NAV_HOVER_MS = 600;
+
 interface CalendarHeaderProps {
   cursor: Date;
   view: CalendarView;
+  isDraggingEvent: boolean;
   onNavigate: (direction: -1 | 1) => void;
   onToday: () => void;
   onViewChange: (view: CalendarView) => void;
@@ -25,6 +28,7 @@ const VIEWS: { id: CalendarView; label: string }[] = [
 export function CalendarHeader({
   cursor,
   view,
+  isDraggingEvent,
   onNavigate,
   onToday,
   onViewChange,
@@ -33,6 +37,82 @@ export function CalendarHeader({
   onInvitationHandled,
   search,
 }: CalendarHeaderProps) {
+  const [isTodayHover, setIsTodayHover] = useState(false);
+  const todayHoverRef = useRef(false);
+  const todayNavTimerRef = useRef<number | null>(null);
+
+  const clearTodayNavTimer = () => {
+    if (todayNavTimerRef.current !== null) {
+      window.clearTimeout(todayNavTimerRef.current);
+      todayNavTimerRef.current = null;
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (todayNavTimerRef.current !== null) {
+        window.clearTimeout(todayNavTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (isDraggingEvent) {
+      return;
+    }
+
+    todayHoverRef.current = false;
+    clearTodayNavTimer();
+    setIsTodayHover(false);
+  }, [isDraggingEvent]);
+
+  const handleTodayDragOver = (dragEvent: DragEvent<HTMLButtonElement>) => {
+    if (!isDraggingEvent) {
+      return;
+    }
+
+    dragEvent.preventDefault();
+    dragEvent.stopPropagation();
+    dragEvent.dataTransfer.dropEffect = "move";
+
+    if (todayHoverRef.current) {
+      return;
+    }
+
+    todayHoverRef.current = true;
+    setIsTodayHover(true);
+    todayNavTimerRef.current = window.setTimeout(() => {
+      todayNavTimerRef.current = null;
+      onToday();
+    }, TODAY_NAV_HOVER_MS);
+  };
+
+  const handleTodayDragLeave = (dragEvent: DragEvent<HTMLButtonElement>) => {
+    if (
+      dragEvent.currentTarget.contains(dragEvent.relatedTarget as Node | null)
+    ) {
+      return;
+    }
+
+    todayHoverRef.current = false;
+    clearTodayNavTimer();
+    setIsTodayHover(false);
+  };
+
+  const handleTodayDrop = (dragEvent: DragEvent<HTMLButtonElement>) => {
+    if (!isDraggingEvent) {
+      return;
+    }
+
+    dragEvent.preventDefault();
+    dragEvent.stopPropagation();
+    todayHoverRef.current = false;
+    clearTodayNavTimer();
+    setIsTodayHover(false);
+    onToday();
+  };
+
   return (
     <header className="app-header">
       <div className="header-left">
@@ -41,7 +121,21 @@ export function CalendarHeader({
           src="/images/smallcat-calendar-icon.png"
           alt=""
         />
-        <button type="button" className="today-btn" onClick={onToday}>
+        <button
+          type="button"
+          className={`today-btn${isDraggingEvent ? " is-drag-target" : ""}${
+            isTodayHover ? " is-drag-hover" : ""
+          }`}
+          title={
+            isDraggingEvent
+              ? "Drop or hover here to jump to today"
+              : undefined
+          }
+          onClick={onToday}
+          onDragOver={handleTodayDragOver}
+          onDragLeave={handleTodayDragLeave}
+          onDrop={handleTodayDrop}
+        >
           Today
         </button>
 

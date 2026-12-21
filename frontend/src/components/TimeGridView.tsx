@@ -41,6 +41,18 @@ const SNAP_MINUTES = 15;
 const MIN_EVENT_HEIGHT = 22;
 const LAST_START_MINUTES = 23 * 60 + 30;
 const LAST_END_MINUTES = 23 * 60 + 59;
+const WEEK_NAV_HOVER_MS = 1000;
+const WEEK_NAV_WARN_MS = 2000;
+const WEEK_NAV_REPEAT_MS = 500;
+
+type WeekNavStage = "initial" | "warn" | "fast";
+
+const weekNavDelay = (stage: WeekNavStage) => {
+  if (stage === "warn") {
+    return WEEK_NAV_WARN_MS;
+  }
+  return stage === "fast" ? WEEK_NAV_REPEAT_MS : WEEK_NAV_HOVER_MS;
+};
 
 interface TimeGridViewProps {
   days: Date[];
@@ -58,6 +70,8 @@ interface TimeGridViewProps {
   onResizeNote: (id: string, width: number, height: number) => void;
   onEdit: (event: CalendarEvent) => void;
   onMoveEvent: (event: CalendarEvent, schedule: EventSchedule) => void;
+  onEventDragChange: (event: CalendarEvent | null) => void;
+  onNavigateWeek: (direction: -1 | 1) => void;
 }
 
 interface DragState {
@@ -65,6 +79,14 @@ interface DragState {
   grabMinutes: number;
   kind: "timed" | "allday";
   sourceDateKey?: string;
+  event: CalendarEvent;
+}
+
+interface EventDragOrigin {
+  event: CalendarEvent;
+  kind: "timed" | "allday";
+  sourceDateKey: string;
+  originDays: Date[];
 }
 
 interface NoteDragState {
@@ -92,12 +114,20 @@ export function TimeGridView({
   onResizeNote,
   onEdit,
   onMoveEvent,
+  onEventDragChange,
+  onNavigateWeek,
 }: TimeGridViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const noteDragRef = useRef<NoteDragState | null>(null);
+  const weekNavTimerRef = useRef<number | null>(null);
+  const weekNavTimerDirectionRef = useRef<-1 | 1 | null>(null);
+  const weekNavHoveredRef = useRef<-1 | 1 | null>(null);
+  const weekNavStageRef = useRef<WeekNavStage>("initial");
   const [now, setNow] = useState(() => new Date());
-  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOrigin, setDragOrigin] = useState<EventDragOrigin | null>(null);
+  const [weekNavHover, setWeekNavHover] = useState<-1 | 1 | null>(null);
+  const [weekNavStage, setWeekNavStage] = useState<WeekNavStage>("initial");
   const [draggingNoteId, setDraggingNoteId] = useState<string | null>(null);
   const [noteDragPreview, setNoteDragPreview] = useState<NoteDragPreview | null>(null);
   const [dragOverDay, setDragOverDay] = useState<string | null>(null);
@@ -109,21 +139,68 @@ export function TimeGridView({
   } | null>(null);
   const todayKey = zonedDateKey(now, timeZone);
   const firstDayKey = days[0] ? toDateKey(days[0]) : "";
-  const draggedEvent = draggingId
-    ? (events.find((event) => event.id === draggingId) ?? null)
-    : null;
+  const draggingId = dragOrigin?.event.id ?? null;
+  const draggedEvent = dragOrigin?.event ?? null;
+  const hideOriginColumns =
+    dragOrigin !== null &&
+    !days.some((day) => toDateKey(day) === dragOrigin.sourceDateKey);
+  const navEnabled = days.length === 1 || days.length === 7;
+  const navUnit = days.length === 1 ? "day" : "week";
   const draggedNote = draggingNoteId
     ? (notes.find((note) => note.id === draggingNoteId) ?? null)
     : null;
+
+  const clearWeekNavTimer = () => {
+    if (weekNavTimerRef.current !== null) {
+      window.clearTimeout(weekNavTimerRef.current);
+      weekNavTimerRef.current = null;
+    }
+    weekNavTimerDirectionRef.current = null;
+  };
+
+  const resetWeekNav = () => {
+    clearWeekNavTimer();
+    weekNavHoveredRef.current = null;
+    weekNavStageRef.current = "initial";
+    setWeekNavStage("initial");
+    setWeekNavHover(null);
+  };
+
+  const scheduleWeekNav = (direction: -1 | 1, stage: WeekNavStage) => {
+    weekNavTimerDirectionRef.current = direction;
+    weekNavTimerRef.current = window.setTimeout(() => {
+      weekNavTimerRef.current = null;
+      weekNavTimerDirectionRef.current = null;
+      setDragOverDay(null);
+      setDragOverAllDay(null);
+      setDragPreview(null);
+      const nextStage: WeekNavStage = stage === "initial" ? "warn" : "fast";
+      weekNavStageRef.current = nextStage;
+      setWeekNavStage(nextStage);
+      onNavigateWeek(direction);
+      if (weekNavHoveredRef.current === direction) {
+        scheduleWeekNav(direction, nextStage);
+      }
+    }, weekNavDelay(stage));
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(
+    () => () => {
+      if (weekNavTimerRef.current !== null) {
+        window.clearTimeout(weekNavTimerRef.current);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     const container = scrollRef.current;
-    if (container) {
+    if (container && !dragRef.current) {
       // Leave a little breathing room above the 8 AM line so its label is
       // not clipped by the scroll container.
       container.scrollTop = 8 * HOUR_HEIGHT - 16;
@@ -166,11 +243,19 @@ export function TimeGridView({
       id: segment.event.id,
       grabMinutes: Math.min((offsetY / HOUR_HEIGHT) * 60, duration),
       kind: "timed",
+      sourceDateKey: segment.event.date,
+      event: segment.event,
     };
     dragEvent.dataTransfer.setData("text/plain", segment.event.id);
     dragEvent.dataTransfer.effectAllowed = "move";
-    setDraggingId(segment.event.id);
+    setDragOrigin({
+      event: segment.event,
+      kind: "timed",
+      sourceDateKey: segment.event.date,
+      originDays: days,
+    });
     setDragPreview(null);
+    onEventDragChange(segment.event);
   };
 
   const handleNoteDragStart = (
@@ -253,19 +338,82 @@ export function TimeGridView({
     event: CalendarEvent,
     sourceDateKey: string,
   ) => {
-    dragRef.current = { id: event.id, grabMinutes: 0, kind: "allday", sourceDateKey };
+    dragRef.current = {
+      id: event.id,
+      grabMinutes: 0,
+      kind: "allday",
+      sourceDateKey,
+      event,
+    };
     dragEvent.dataTransfer.setData("text/plain", event.id);
     dragEvent.dataTransfer.effectAllowed = "move";
-    setDraggingId(event.id);
+    setDragOrigin({ event, kind: "allday", sourceDateKey, originDays: days });
     setDragPreview(null);
+    onEventDragChange(event);
   };
 
   const handleDragEnd = () => {
     dragRef.current = null;
-    setDraggingId(null);
+    setDragOrigin(null);
     setDragOverDay(null);
     setDragOverAllDay(null);
     setDragPreview(null);
+    resetWeekNav();
+    onEventDragChange(null);
+  };
+
+  const handleWeekNavDragOver = (
+    dragEvent: DragEvent<HTMLDivElement>,
+    direction: -1 | 1,
+  ) => {
+    if (!dragRef.current || !navEnabled) {
+      return;
+    }
+
+    dragEvent.preventDefault();
+    dragEvent.stopPropagation();
+    dragEvent.dataTransfer.dropEffect = "move";
+    setDragOverDay(null);
+    setDragOverAllDay(null);
+    setDragPreview(null);
+    weekNavHoveredRef.current = direction;
+    setWeekNavHover(direction);
+
+    if (weekNavTimerRef.current !== null) {
+      if (weekNavTimerDirectionRef.current === direction) {
+        return;
+      }
+      clearWeekNavTimer();
+    }
+
+    scheduleWeekNav(direction, weekNavStageRef.current);
+  };
+
+  const handleWeekNavDragLeave = (
+    dragEvent: DragEvent<HTMLDivElement>,
+    direction: -1 | 1,
+  ) => {
+    if (
+      dragEvent.currentTarget.contains(
+        dragEvent.relatedTarget as Node | null,
+      )
+    ) {
+      return;
+    }
+
+    weekNavHoveredRef.current = null;
+    if (weekNavTimerDirectionRef.current === direction) {
+      clearWeekNavTimer();
+    }
+    weekNavStageRef.current = "initial";
+    setWeekNavStage("initial");
+    setWeekNavHover((current) => (current === direction ? null : current));
+  };
+
+  const handleWeekNavDrop = (dragEvent: DragEvent<HTMLDivElement>) => {
+    dragEvent.preventDefault();
+    dragEvent.stopPropagation();
+    handleDragEnd();
   };
 
   const timedDropWindow = (
@@ -332,16 +480,15 @@ export function TimeGridView({
 
     const drag = dragRef.current;
     dragRef.current = null;
-    setDraggingId(null);
+    setDragOrigin(null);
+    resetWeekNav();
+    onEventDragChange(null);
 
     if (!drag || drag.kind !== "timed") {
       return;
     }
 
-    const event = events.find((item) => item.id === drag.id);
-    if (!event) {
-      return;
-    }
+    const event = drag.event;
 
     const window = timedDropWindow(
       event,
@@ -380,14 +527,16 @@ export function TimeGridView({
 
     const drag = dragRef.current;
     dragRef.current = null;
-    setDraggingId(null);
+    setDragOrigin(null);
+    resetWeekNav();
+    onEventDragChange(null);
 
     if (!drag || drag.kind !== "allday") {
       return;
     }
 
-    const event = events.find((item) => item.id === drag.id);
-    if (!event || !event.all_day) {
+    const event = drag.event;
+    if (!event.all_day) {
       return;
     }
 
@@ -430,7 +579,40 @@ export function TimeGridView({
       <div className="timegrid-allday">
         <div className="timegrid-allday-label">All day</div>
         <div className="timegrid-allday-days" style={gridStyle}>
-          {days.map((day) => {
+          {[
+            ...(hideOriginColumns && dragOrigin
+              ? dragOrigin.originDays.map((day) => {
+                  const dateKey = toDateKey(day);
+                  return (
+                    <div
+                      key={dateKey}
+                      className="timegrid-allday-col is-drag-origin"
+                      aria-hidden="true"
+                    >
+                      {dateKey === dragOrigin.sourceDateKey && (
+                        <button
+                          key={dragOrigin.event.id}
+                          type="button"
+                          draggable
+                          tabIndex={-1}
+                          className={`allday-chip event-${dragOrigin.event.color} is-dragging`}
+                          onDragEnd={handleDragEnd}
+                        >
+                          <span
+                            className={`event-calendar-bar event-${
+                              calendarsById.get(dragOrigin.event.calendar_id)?.color ??
+                              "blue"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {dragOrigin.event.title}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              : []),
+            ...days.map((day) => {
             const dateKey = toDateKey(day);
             const allDayEvents = events.filter(
               (event) => event.all_day && eventCoversDate(event, dateKey),
@@ -504,7 +686,8 @@ export function TimeGridView({
                 )}
               </div>
             );
-          })}
+            }),
+          ]}
         </div>
       </div>
 
@@ -524,7 +707,42 @@ export function TimeGridView({
             onDragOver={handleNoteDragOver}
             onDrop={handleNoteDrop}
           >
-            {days.map((day) => {
+            {[
+              ...(hideOriginColumns && dragOrigin
+                ? dragOrigin.originDays.map((day) => {
+                    const dateKey = toDateKey(day);
+                    return (
+                      <div
+                        key={dateKey}
+                        className="timegrid-col is-drag-origin"
+                        aria-hidden="true"
+                      >
+                        {dateKey === dragOrigin.sourceDateKey && (
+                          <button
+                            key={dragOrigin.event.id}
+                            type="button"
+                            draggable
+                            tabIndex={-1}
+                            className={`timegrid-event event-${dragOrigin.event.color} is-dragging`}
+                            onDragEnd={handleDragEnd}
+                          >
+                            <span
+                              className={`event-calendar-bar event-${
+                                calendarsById.get(dragOrigin.event.calendar_id)?.color ??
+                                "blue"
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="timegrid-event-title">
+                              {dragOrigin.event.title}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                : []),
+              ...days.map((day, dayIndex) => {
               const dateKey = toDateKey(day);
               const isToday = dateKey === todayKey;
               const segments = events
@@ -568,11 +786,7 @@ export function TimeGridView({
                     dragEvent.dataTransfer.dropEffect = "move";
                     setDragOverDay(dateKey);
 
-                    const event = events.find((item) => item.id === drag.id);
-                    if (!event) {
-                      setDragPreview(null);
-                      return;
-                    }
+                    const event = drag.event;
 
                     const window = timedDropWindow(
                       event,
@@ -596,6 +810,86 @@ export function TimeGridView({
                   }}
                   onDrop={(dropEvent) => handleTimeDrop(dropEvent, day)}
                 >
+                  {navEnabled &&
+                    dragOrigin &&
+                    dayIndex === 0 && (
+                      <div
+                        className={`calendar-nav-zone calendar-nav-zone--prev${
+                          navUnit === "day" ? " calendar-nav-zone--day" : ""
+                        }${
+                          weekNavHover === -1 ? " is-active" : ""
+                        }${weekNavStage === "warn" && weekNavHover === -1 ? " is-warn" : ""}${
+                          weekNavStage === "fast" && weekNavHover === -1 ? " is-fast" : ""
+                        }`}
+                        title={`Hover to go to the previous ${navUnit}`}
+                        aria-hidden="true"
+                        onDragOver={(dragEvent) =>
+                          handleWeekNavDragOver(dragEvent, -1)
+                        }
+                        onDragLeave={(dragEvent) =>
+                          handleWeekNavDragLeave(dragEvent, -1)
+                        }
+                        onDrop={handleWeekNavDrop}
+                      >
+                        <span className="calendar-nav-label">
+                          <span className="calendar-nav-arrow" aria-hidden="true">
+                            ←
+                          </span>
+                          Previous {navUnit}
+                          {weekNavStage === "warn" && weekNavHover === -1 && (
+                            <span className="calendar-nav-hint">
+                              <span className="calendar-nav-warn-icon" aria-hidden="true">
+                                {"\u26A0\uFE0E"}
+                              </span>
+                              <span className="calendar-nav-hint-text">
+                                Keep hovering to speed up
+                              </span>
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                  {navEnabled &&
+                    dragOrigin &&
+                    dayIndex === days.length - 1 && (
+                      <div
+                        className={`calendar-nav-zone calendar-nav-zone--next${
+                          navUnit === "day" ? " calendar-nav-zone--day" : ""
+                        }${
+                          weekNavHover === 1 ? " is-active" : ""
+                        }${weekNavStage === "warn" && weekNavHover === 1 ? " is-warn" : ""}${
+                          weekNavStage === "fast" && weekNavHover === 1 ? " is-fast" : ""
+                        }`}
+                        title={`Hover to go to the next ${navUnit}`}
+                        aria-hidden="true"
+                        onDragOver={(dragEvent) =>
+                          handleWeekNavDragOver(dragEvent, 1)
+                        }
+                        onDragLeave={(dragEvent) =>
+                          handleWeekNavDragLeave(dragEvent, 1)
+                        }
+                        onDrop={handleWeekNavDrop}
+                      >
+                        <span className="calendar-nav-label">
+                          <span className="calendar-nav-arrow" aria-hidden="true">
+                            →
+                          </span>
+                          Next {navUnit}
+                          {weekNavStage === "warn" && weekNavHover === 1 && (
+                            <span className="calendar-nav-hint">
+                              <span className="calendar-nav-warn-icon" aria-hidden="true">
+                                {"\u26A0\uFE0E"}
+                              </span>
+                              <span className="calendar-nav-hint-text">
+                                Keep hovering to speed up
+                              </span>
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+
                   {isToday && (
                     <div className="timegrid-now" style={{ top: nowTop }} aria-hidden="true" />
                   )}
@@ -686,7 +980,8 @@ export function TimeGridView({
 
                 </div>
               );
-            })}
+              }),
+            ]}
 
             {days.length === 7 && (
               <div className="timegrid-note-layer" aria-label="Sticky notes">
@@ -830,6 +1125,7 @@ export function TimeGridView({
           </div>
         </div>
       </div>
+
     </section>
   );
 }
