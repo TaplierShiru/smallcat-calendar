@@ -675,6 +675,7 @@ button:focus-visible {
 }
 
 .today-btn {
+  position: relative;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   padding: 0.4rem 0.8rem;
@@ -684,12 +685,36 @@ button:focus-visible {
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease, color 0.15s ease;
 }
 
 .today-btn:hover {
   background: var(--surface-muted);
   border-color: #bcc5d3;
+}
+
+.today-btn.is-drag-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  animation: drag-target-pulse 1.4s ease-in-out infinite;
+}
+
+.today-btn.is-drag-hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  animation: none;
+}
+
+@keyframes drag-target-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--accent-soft);
+  }
 }
 
 .nav-arrows {
@@ -865,6 +890,83 @@ button:focus-visible {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mini-calendar.is-drag-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.drag-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px dashed var(--accent);
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--accent-soft), #fff);
+  color: var(--text);
+  font-size: 0.69rem;
+  line-height: 1.35;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  transform-origin: top center;
+  animation: drag-hint-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.drag-hint.is-leaving {
+  animation: drag-hint-out 0.24s ease-in forwards;
+}
+
+.drag-hint-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8rem;
+  line-height: 1;
+  animation: drag-hint-icon-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes drag-hint-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drag-hint-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+}
+
+@keyframes drag-hint-icon-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--accent-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
 }
 
 .mini-head {
@@ -898,12 +1000,28 @@ button:focus-visible {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
 .mini-nav-btn:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.mini-nav-btn.is-drag-target {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  animation: drag-target-pulse 1.4s ease-in-out infinite;
+}
+
+.mini-nav-btn.is-drag-hover {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transform: scale(1.12);
+  animation: none;
 }
 
 .mini-weekdays,
@@ -964,6 +1082,17 @@ button:focus-visible {
 }
 
 .mini-day.is-today span {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.mini-calendar.is-drag-active .mini-day.is-drag-hover {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.mini-calendar.is-drag-active .mini-day.is-drag-hover span {
   background: var(--accent);
   color: #fff;
   font-weight: 700;
@@ -1289,7 +1418,13 @@ button:focus-visible {
   }
 
   .notification,
-  .notification.is-leaving {
+  .notification.is-leaving,
+  .calendar-nav-hint,
+  .drag-hint,
+  .drag-hint.is-leaving,
+  .drag-hint-icon,
+  .today-btn.is-drag-target,
+  .mini-nav-btn.is-drag-target {
     animation: none;
   }
 }
@@ -1828,6 +1963,7 @@ button:focus-visible {
 /* Month view --------------------------------------------------------- */
 
 .month-view {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1856,6 +1992,10 @@ button:focus-visible {
   text-transform: uppercase;
 }
 
+.month-weekday:last-child {
+  background: #f5f8fc;
+}
+
 .month-scroll {
   flex: 1;
   min-height: 0;
@@ -1863,10 +2003,15 @@ button:focus-visible {
 }
 
 .month-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   grid-template-rows: repeat(6, minmax(104px, 1fr));
   min-height: 100%;
+}
+
+.calendar-nav-zone.month-nav-zone {
+  width: calc(100% / 21);
 }
 
 .month-cell {
@@ -1882,6 +2027,20 @@ button:focus-visible {
   transition: background 0.12s ease;
 }
 
+.month-cell.is-drag-origin {
+  position: absolute;
+  top: 0;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .month-cell:hover {
   background: #f3faf5;
 }
@@ -1890,12 +2049,24 @@ button:focus-visible {
   border-right: 0;
 }
 
-.month-cell:nth-last-child(-n + 7) {
+.month-cell:nth-child(n + 36):nth-child(-n + 42) {
   border-bottom: 0;
 }
 
 .month-cell.is-outside {
   background: #fffaf2;
+}
+
+.month-cell.is-sunday {
+  background: #f5f8fc;
+}
+
+.month-cell.is-sunday:hover {
+  background: #eaf2fb;
+}
+
+.month-cell.is-sunday .month-day {
+  justify-content: flex-start;
 }
 
 .month-cell.is-outside .month-day-number {
@@ -1942,6 +2113,7 @@ button:focus-visible {
 
 .month-event {
   position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1999,6 +2171,7 @@ button:focus-visible {
 /* Week / day time grid ---------------------------------------------- */
 
 .timegrid {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -2235,6 +2408,176 @@ button:focus-visible {
   background-color: var(--evt-soft, #e4f4e9);
   box-shadow: inset 0 0 0 2px var(--evt, var(--accent));
 }
+
+/* Keep the original drag source mounted while another week is shown. */
+.timegrid-col.is-drag-origin,
+.timegrid-allday-col.is-drag-origin {
+  position: absolute;
+  top: 0;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.calendar-nav-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 33.333%;
+  padding: 12px 4px;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  pointer-events: auto;
+  transition: color 0.2s ease, box-shadow 0.12s ease;
+}
+
+.calendar-nav-zone::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  clip-path: circle(0% at 50% 50%);
+  pointer-events: none;
+}
+
+.calendar-nav-zone.calendar-nav-zone--day {
+  width: calc(100% / 9);
+}
+
+.calendar-nav-zone--prev {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+}
+
+.calendar-nav-zone--next {
+  right: 0;
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+}
+
+.calendar-nav-zone.is-active {
+  color: #fff;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+@keyframes calendar-nav-fill {
+  from {
+    clip-path: circle(0% at 50% 50%);
+  }
+  to {
+    clip-path: circle(100% at 50% 50%);
+  }
+}
+
+@keyframes calendar-nav-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.9);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.calendar-nav-zone.is-active::before {
+  clip-path: circle(100% at 50% 50%);
+  animation: calendar-nav-fill 1s ease-out forwards;
+}
+
+.calendar-nav-zone.is-active.is-warn::before {
+  animation-duration: 2s;
+}
+
+.calendar-nav-zone.is-active.is-fast::before {
+  animation-duration: 0.5s;
+}
+
+.calendar-nav-label {
+  position: sticky;
+  top: 12px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 3px;
+  border: 1px dotted var(--accent);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  container-type: inline-size;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.calendar-nav-zone.is-active .calendar-nav-label {
+  border-color: #fff;
+  background: var(--accent);
+}
+
+.calendar-nav-arrow {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.calendar-nav-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 4px;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+  transform-origin: top center;
+  animation: calendar-nav-hint-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.calendar-nav-warn-icon {
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.calendar-nav-hint-text {
+  display: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 80px) {
+  .calendar-nav-hint-text {
+    display: block;
+  }
+}
+
 
 .timegrid-now {
   position: absolute;
@@ -3044,7 +3387,8 @@ button:focus-visible {
     width: 100%;
   }
 
-  .mini-calendar {
+  .mini-calendar,
+  .drag-hint {
     display: none;
   }
 
