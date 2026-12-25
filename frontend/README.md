@@ -26,6 +26,7 @@ frontend/
 │   │   ├── LoginPage.tsx
 │   │   ├── MiniCalendar.tsx
 │   │   ├── MonthView.tsx
+│   │   ├── NoteIcons.tsx          # Eye and trash icons for note actions
 │   │   ├── NoteModal.tsx
 │   │   ├── NotificationsBell.tsx
 │   │   ├── NotificationStack.tsx
@@ -65,6 +66,28 @@ frontend/
 - Sticky notes are saved per calendar and Monday-starting week, including their
   free position and size. Their attachments use the same storage and upload limit
   as event attachments.
+- The sidebar's "All calendars" list has a search box with a clear (×) button
+  that filters calendars by name without changing which calendars are visible on
+  the grid.
+- The sidebar's "Notes in view" list shows notes from visible calendars whose
+  week overlaps the current day, week, or month range, newest first (by creation
+  time), using each note's color and calendar. A search box below the heading
+  filters the listed notes by title, body, or calendar name and has a clear (×)
+  button; the count reflects the filtered rows. Selecting a row opens the note editor, switching to week
+  view if the note is from another week. Hidden notes remain in the list (dimmed)
+  but are omitted from the week grid; the eye icon on a sticky note or a list
+  row, or the Hide/Show button in the note form, toggles that visibility, and the
+  trash icon deletes the note after confirmation. Both actions require owner or
+  editor access.
+- The header search finds both events and notes across all dates and weeks.
+  Entering characters starts a search automatically after a one-second pause;
+  pressing Enter starts it immediately. Clicking the search input closes the
+  search options menu. Search options can limit results to Events, Notes, or
+  both (unchecked types mean both, with an animated hint shown only when none
+  is selected), as well as calendar scope and an inclusive From/To date range.
+  A "Use date range from current view" button fills From/To with the currently
+  displayed day, week, or month range. Selecting a note result jumps to its week
+  in week view and opens the note editor.
 - In day, week, and month views, dragging an event onto the previous/next
   navigation zone along the left or right edge of the grid navigates to the
   previous or next day, week, or month after a one-second hover, keeping the

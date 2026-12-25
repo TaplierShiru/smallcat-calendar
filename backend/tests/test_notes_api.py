@@ -186,3 +186,115 @@ def test_note_attachments_follow_note_access_and_lifecycle(
     deleted = context.owner.delete(f"/api/calendars/{context.calendar_id}")
     assert deleted.status_code == 204
     assert storage.files == {}
+
+
+def test_list_notes_across_weeks_and_date_filters(
+    note_context: SimpleNamespace, api
+) -> None:
+    context = note_context
+    private_calendar = context.outsider.post(
+        "/api/calendars", json={"name": "Private", "color": "red"}
+    ).json()
+
+    def create_note(week_start: str, title: str, calendar_id: str | None = None):
+        return context.owner.post(
+            "/api/notes",
+            json={
+                "calendar_id": calendar_id or context.calendar_id,
+                "week_start": week_start,
+                "title": title,
+                "x": 0.4,
+                "y": 0.45,
+                "width": 0.2,
+                "height": 112,
+            },
+        )
+
+    assert create_note("2026-11-02", "Week 1").status_code == 201
+    assert create_note("2026-11-09", "Week 2").status_code == 201
+    assert create_note("2026-11-16", "Week 3").status_code == 201
+    assert (
+        context.outsider.post(
+            "/api/notes",
+            json={
+                "calendar_id": private_calendar["id"],
+                "week_start": "2026-11-09",
+                "title": "Hidden",
+                "x": 0.4,
+                "y": 0.45,
+                "width": 0.2,
+                "height": 112,
+            },
+        ).status_code
+        == 201
+    )
+
+    assert api().get("/api/notes").status_code == 401
+    assert context.owner.get("/api/notes?week_start=2026-11-03").status_code == 422
+
+    all_titles = [note["title"] for note in context.viewer.get("/api/notes").json()]
+    assert all_titles == ["Week 1", "Week 2", "Week 3"]
+    assert (
+        context.outsider.get("/api/notes?calendar_id=" + context.calendar_id).status_code
+        == 404
+    )
+
+    # A note's week spans Monday through Sunday; date filters use week overlap.
+    ranged = context.owner.get("/api/notes?start=2026-11-08&end=2026-11-10").json()
+    assert [note["title"] for note in ranged] == ["Week 1", "Week 2"]
+    assert [
+        note["title"]
+        for note in context.owner.get("/api/notes?start=2026-11-16").json()
+    ] == ["Week 3"]
+    assert [
+        note["title"]
+        for note in context.owner.get(
+            f"/api/notes?week_start=2026-11-09&calendar_id={context.calendar_id}"
+        ).json()
+    ] == ["Week 2"]
+
+
+def test_note_hidden_toggle(note_context: SimpleNamespace) -> None:
+    context = note_context
+    created = context.owner.post(
+        "/api/notes",
+        json={
+            "calendar_id": context.calendar_id,
+            "week_start": "2026-11-02",
+            "title": "Hide me",
+            "x": 0.4,
+            "y": 0.45,
+            "width": 0.2,
+            "height": 112,
+        },
+    )
+    assert created.status_code == 201
+    note_id = created.json()["id"]
+    assert created.json()["hidden"] is False
+
+    assert (
+        context.viewer.patch(f"/api/notes/{note_id}/hidden", json={"hidden": True}).status_code
+        == 403
+    )
+    assert (
+        context.outsider.patch(
+            f"/api/notes/{note_id}/hidden", json={"hidden": True}
+        ).status_code
+        == 404
+    )
+
+    hidden = context.editor.patch(
+        f"/api/notes/{note_id}/hidden", json={"hidden": True}
+    )
+    assert hidden.status_code == 200, hidden.text
+    assert hidden.json()["hidden"] is True
+
+    # Hidden notes remain listed so they can be restored from the sidebar.
+    listed = context.viewer.get("/api/notes?week_start=2026-11-02").json()
+    assert len(listed) == 1 and listed[0]["hidden"] is True
+
+    shown = context.owner.patch(
+        f"/api/notes/{note_id}/hidden", json={"hidden": False}
+    )
+    assert shown.status_code == 200
+    assert shown.json()["hidden"] is False

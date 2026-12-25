@@ -266,6 +266,7 @@ class CalendarNoteCreate(CalendarNoteContent):
     y: float = Field(ge=0, le=1)
     width: float = Field(gt=0, le=1)
     height: float = Field(ge=72, le=1152)
+    hidden: bool = False
 
     @field_validator("week_start")
     @classmethod
@@ -297,6 +298,10 @@ class CalendarNotePosition(BaseModel):
         ):
             raise ValueError("at least one position field is required")
         return self
+
+
+class CalendarNoteVisibility(BaseModel):
+    hidden: bool
 
 
 class CalendarNoteRead(CalendarNoteCreate):

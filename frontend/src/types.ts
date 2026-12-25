@@ -132,14 +132,19 @@ export interface CalendarNote {
   y: number;
   width: number;
   height: number;
+  hidden: boolean;
   attachments: Attachment[];
+  created_at: string;
 }
 
 export type CalendarNoteColor = "yellow" | "blue" | "green" | "pink" | "purple";
 
 export type CalendarNoteRecord = CalendarNote;
 
-export type CalendarNotePayload = Omit<CalendarNoteRecord, "id" | "attachments">;
+export type CalendarNotePayload = Omit<
+  CalendarNoteRecord,
+  "id" | "attachments" | "created_at" | "hidden"
+>;
 
 export type CalendarNoteUpdatePayload = Pick<
   CalendarNoteRecord,
@@ -150,6 +155,8 @@ export type CalendarNotePosition = Pick<
   CalendarNoteRecord,
   "x" | "y" | "width" | "height"
 >;
+
+export type CalendarNoteVisibility = Pick<CalendarNoteRecord, "hidden">;
 
 export type CalendarNoteDraft = Pick<
   CalendarNote,

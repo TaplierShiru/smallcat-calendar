@@ -27,6 +27,7 @@ import {
   type DaySegment,
 } from "../lib/events";
 import { layoutIntervals } from "../lib/layout";
+import { EyeIcon, TrashIcon } from "./NoteIcons";
 import type {
   Calendar,
   CalendarEvent,
@@ -63,6 +64,8 @@ interface TimeGridViewProps {
   onCreate: (date: Date, start?: string) => void;
   onCreateAllDay: (date: Date) => void;
   onEditNote: (note: CalendarNote) => void;
+  onToggleNoteHidden: (note: CalendarNote) => void;
+  onDeleteNote: (note: CalendarNote) => void;
   onMoveNote: (
     id: string,
     position: Pick<CalendarNote, "x" | "y">,
@@ -110,6 +113,8 @@ export function TimeGridView({
   onCreate,
   onCreateAllDay,
   onEditNote,
+  onToggleNoteHidden,
+  onDeleteNote,
   onMoveNote,
   onResizeNote,
   onEdit,
@@ -1090,6 +1095,28 @@ export function TimeGridView({
                             📎 {note.attachments.length}
                           </span>
                         )}
+                        <div className="calendar-sticky-note-actions">
+                          <button
+                            type="button"
+                            className="note-icon-btn"
+                            aria-label={`Hide note: ${note.title}`}
+                            title="Hide from week view"
+                            disabled={calendar?.role === "viewer"}
+                            onClick={() => onToggleNoteHidden(note)}
+                          >
+                            <EyeIcon hidden={false} />
+                          </button>
+                          <button
+                            type="button"
+                            className="note-icon-btn is-danger"
+                            aria-label={`Delete note: ${note.title}`}
+                            title="Delete note"
+                            disabled={calendar?.role === "viewer"}
+                            onClick={() => onDeleteNote(note)}
+                          >
+                            <TrashIcon />
+                          </button>
+                        </div>
                       </div>
                       <button
                         type="button"

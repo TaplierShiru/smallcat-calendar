@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -14,6 +14,7 @@ from app.schemas import (
     CalendarNotePosition,
     CalendarNoteRead,
     CalendarNoteUpdate,
+    CalendarNoteVisibility,
 )
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
@@ -23,10 +24,20 @@ router = APIRouter(prefix="/api/notes", tags=["notes"])
 def list_notes(
     user: CurrentUser,
     db: DbSession,
-    week_start: Annotated[date, Query(description="Monday starting the calendar week")],
+    week_start: Annotated[
+        date | None, Query(description="Monday starting the calendar week")
+    ] = None,
+    start: Annotated[
+        date | None,
+        Query(description="Include notes whose week overlaps this date or a later date"),
+    ] = None,
+    end: Annotated[
+        date | None,
+        Query(description="Include notes whose week overlaps this date or an earlier date"),
+    ] = None,
     calendar_id: Annotated[CalendarId | None, Query()] = None,
 ) -> list[CalendarNote]:
-    if week_start.weekday() != 0:
+    if week_start is not None and week_start.weekday() != 0:
         raise HTTPException(status_code=422, detail="week_start must be a Monday")
     if calendar_id is not None:
         get_calendar_access(db, calendar_id, user)
@@ -39,17 +50,26 @@ def list_notes(
         select(CalendarNote)
         .options(selectinload(CalendarNote.attachments))
         .where(
-            CalendarNote.week_start == week_start,
             or_(
                 CalendarNote.calendar_id.in_(owned_calendar_ids),
                 CalendarNote.calendar_id.in_(member_calendar_ids),
-            ),
+            )
         )
     )
     if calendar_id is not None:
         statement = statement.where(CalendarNote.calendar_id == calendar_id)
+    if week_start is not None:
+        statement = statement.where(CalendarNote.week_start == week_start)
+    if start is not None:
+        statement = statement.where(CalendarNote.week_start >= start - timedelta(days=6))
+    if end is not None:
+        statement = statement.where(CalendarNote.week_start <= end)
     return list(
-        db.scalars(statement.order_by(CalendarNote.created_at, CalendarNote.id)).all()
+        db.scalars(
+            statement.order_by(
+                CalendarNote.week_start, CalendarNote.created_at, CalendarNote.id
+            )
+        ).all()
     )
 
 
@@ -109,6 +129,22 @@ def update_note_position(
 
     for field, value in changes.items():
         setattr(note, field, value)
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@router.patch("/{note_id}/hidden", response_model=CalendarNoteRead)
+def set_note_hidden(
+    note_id: str,
+    payload: CalendarNoteVisibility,
+    user: CurrentUser,
+    db: DbSession,
+) -> CalendarNote:
+    note, _, role = get_note_access(db, note_id, user)
+    require_editor(role)
+
+    note.hidden = payload.hidden
     db.commit()
     db.refresh(note)
     return note

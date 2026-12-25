@@ -235,6 +235,9 @@ class CalendarNote(Base):
     y: Mapped[float] = mapped_column(nullable=False, default=0.4513888889)
     width: Mapped[float] = mapped_column(nullable=False, default=0.2)
     height: Mapped[float] = mapped_column(nullable=False, default=112)
+    hidden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
