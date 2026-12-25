@@ -605,9 +605,52 @@ button:focus-visible {
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
 }
 
+.header-search-types,
 .header-search-calendar,
-.header-search-reset {
+.header-search-actions {
   grid-column: 1 / -1;
+}
+
+.header-search-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.header-search-types {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.header-search-type-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.header-search-types-hint-slot {
+  display: block;
+  height: 1.1rem;
+}
+
+.header-search-types-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  animation: search-hint-in 0.2s ease-out both;
+}
+
+@keyframes search-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .header-search-calendar-menu {
@@ -662,8 +705,54 @@ button:focus-visible {
   font-size: 0.8rem;
 }
 
-.header-search-reset {
+.header-search-menu .header-search-type-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0.42rem 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.header-search-menu .header-search-type-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.header-search-menu .header-search-type-option input {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.header-search-actions .btn {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
+  color: var(--accent);
   white-space: nowrap;
+}
+
+.header-search-actions .btn:hover {
+  border-color: var(--accent);
+  background: var(--mint);
+  color: var(--accent-hover);
 }
 
 .calendar-brand-icon {
@@ -1149,6 +1238,201 @@ button:focus-visible {
   background: var(--surface-muted);
 }
 
+.sidebar-list-search-wrap {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: calc(100% - 1rem);
+  margin: 0 0.5rem 0.4rem;
+}
+
+.sidebar-list-search {
+  width: 100%;
+  padding: 0.35rem 1.7rem 0.35rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.sidebar-list-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.sidebar-list-search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(22, 139, 85, 0.14);
+}
+
+.sidebar-list-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 0.2rem;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sidebar-list-search-clear:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.sidebar-list-empty {
+  margin: 0;
+  padding: 0.2rem 0.75rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.note-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0 0.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.note-list-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem 0.45rem;
+}
+
+.note-list-title {
+  flex: 1;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.note-list-count {
+  padding: 0.05rem 0.38rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.viewed-note {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  width: calc(100% - 1rem);
+  margin: 0 0.5rem 0.35rem;
+  padding: 0.25rem 0.35rem 0.25rem 0.55rem;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.viewed-note.is-hidden {
+  opacity: 0.62;
+}
+
+.viewed-note-open {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 0.15rem;
+  min-width: 0;
+  border: 0;
+  padding: 0.15rem 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.viewed-note-actions,
+.calendar-sticky-note-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.calendar-sticky-note-actions {
+  align-self: flex-start;
+}
+
+.note-icon-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.note-icon-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.note-icon-btn.is-danger:hover:not(:disabled) {
+  background: rgba(185, 28, 28, 0.14);
+  color: #b91c1c;
+}
+
+.note-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.viewed-note-title {
+  overflow: hidden;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewed-note-calendar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.68rem;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .calendar-row {
   display: flex;
   align-items: center;
@@ -1423,9 +1707,17 @@ button:focus-visible {
   .drag-hint,
   .drag-hint.is-leaving,
   .drag-hint-icon,
+  .header-search-types-hint,
   .today-btn.is-drag-target,
-  .mini-nav-btn.is-drag-target {
+  .mini-nav-btn.is-drag-target,
+  .note-hide-label {
     animation: none;
+  }
+
+  .eye-icon,
+  .eye-icon-slash,
+  .note-hide-btn {
+    transition: none;
   }
 }
 
@@ -1831,6 +2123,25 @@ button:focus-visible {
   overflow: hidden;
   color: var(--text);
   font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-search-type {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.05rem 0.3rem;
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.event-search-result-snippet {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3193,6 +3504,56 @@ button:focus-visible {
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
 }
 
+.note-hide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.note-hide-btn.is-hidden {
+  background: var(--accent-soft);
+}
+
+.note-hide-label {
+  display: inline-block;
+  min-width: 3.1em;
+  text-align: left;
+  animation: note-hide-swap 0.22s ease;
+}
+
+@keyframes note-hide-swap {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.eye-icon {
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+.eye-icon.is-hidden {
+  transform: rotate(-6deg) scale(0.95);
+  opacity: 0.85;
+}
+
+.eye-icon-slash {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  opacity: 0;
+  transition: stroke-dashoffset 0.22s ease, opacity 0.18s ease;
+}
+
+.eye-icon.is-hidden .eye-icon-slash {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
 .note-delete {
   margin-right: auto;
 }
@@ -3368,11 +3729,6 @@ button:focus-visible {
   .header-search-calendar {
     grid-column: 1 / -1;
   }
-
-  .header-search-reset {
-    grid-column: 1 / -1;
-    justify-self: end;
-  }
 }
 
 @media (max-width: 800px) {
@@ -3392,7 +3748,8 @@ button:focus-visible {
     display: none;
   }
 
-  .calendar-list {
+  .calendar-list,
+  .note-list {
     flex: 1 1 220px;
   }
 

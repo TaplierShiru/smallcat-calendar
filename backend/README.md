@@ -177,17 +177,23 @@ invitations; editors create and change events; viewers are read-only.
 
 | Method | Path                               | Description |
 | ------ | ---------------------------------- | ----------- |
-| GET    | `/api/notes?week_start=YYYY-MM-DD` | List notes for a Monday-starting week (`calendar_id` is an optional filter) |
+| GET    | `/api/notes`                        | List notes; optional `week_start`, `start`/`end` week-overlap, and `calendar_id` filters |
 | POST   | `/api/notes`                       | Create a note |
 | PUT    | `/api/notes/{note_id}`             | Update its text, color, or calendar |
 | PATCH  | `/api/notes/{note_id}/position`    | Save its position or size |
+| PATCH  | `/api/notes/{note_id}/hidden`      | Hide or show the note on the week canvas |
 | POST   | `/api/notes/{note_id}/attachments` | Upload an attachment |
 | GET    | `/api/notes/{note_id}/attachments` | List attachments |
 | DELETE | `/api/notes/{note_id}`             | Delete a note |
 
 Notes belong to one calendar and one week, identified by `week_start` (Monday).
+When listing notes, `week_start` selects a single Monday-starting week, while
+`start` and `end` include notes whose week overlaps those dates; omitting both
+returns notes from all weeks. `calendar_id` filters to one accessible calendar.
 Their `x`, `y`, and `width` values are fractions of the week canvas; `height` is
-in pixels. Owners and editors can create or change notes; viewers can read them.
+in pixels. A hidden note stays in the note list but is omitted from the week
+canvas; owners and editors can toggle it. Owners and editors can create or change
+notes; viewers can read them.
 Note attachments use the same upload limit, storage, download, and delete APIs as
 event attachments.
 
