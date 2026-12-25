@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { api } from "../lib/api";
 import { notify } from "../lib/notifications";
+import { EyeIcon } from "./NoteIcons";
 import type {
   Attachment,
   Calendar,
@@ -20,6 +21,7 @@ interface NoteModalProps {
     removedAttachmentIds: string[],
   ) => Promise<void>;
   onDelete: () => Promise<void>;
+  onToggleHidden: () => void;
   onAttachmentsChange: (noteId: string, attachments: Attachment[]) => void;
 }
 
@@ -41,9 +43,13 @@ export function NoteModal({
   onClose,
   onSave,
   onDelete,
+  onToggleHidden,
   onAttachmentsChange,
 }: NoteModalProps) {
   const editableCalendars = calendars.filter((calendar) => calendar.role !== "viewer");
+  const canEditNote = editableCalendars.some(
+    (calendar) => calendar.id === note?.calendar_id,
+  );
   const [calendarId, setCalendarId] = useState(
     note?.calendar_id ?? defaultCalendarId ?? "",
   );
@@ -349,6 +355,22 @@ export function NoteModal({
               disabled={isSaving || isDeleting}
             >
               {isDeleting ? "Deleting…" : "Delete"}
+            </button>
+          )}
+          {note && (
+            <button
+              type="button"
+              className={`btn btn-ghost note-hide-btn${note.hidden ? " is-hidden" : ""}`}
+              disabled={!canEditNote || isSaving || isDeleting}
+              onClick={onToggleHidden}
+            >
+              <EyeIcon hidden={note.hidden} />
+              <span
+                className="note-hide-label"
+                key={note.hidden ? "show" : "hide"}
+              >
+                {note.hidden ? "Show" : "Hide"}
+              </span>
             </button>
           )}
           <button

@@ -9,6 +9,7 @@ import type {
   CalendarNotePosition,
   CalendarNoteRecord,
   CalendarNoteUpdatePayload,
+  CalendarNoteVisibility,
   CalendarPayload,
   CalendarRole,
   CalendarView,
@@ -148,10 +149,23 @@ export const api = {
         : "/api/events",
     ),
 
-  listNotes: (weekStart: string) =>
-    request<CalendarNoteRecord[]>(
-      `/api/notes?week_start=${encodeURIComponent(weekStart)}`,
-    ),
+  listNotes: (
+    weekStart?: string,
+    filters?: { start?: string; end?: string },
+  ) => {
+    const params = new URLSearchParams();
+    if (weekStart) {
+      params.set("week_start", weekStart);
+    }
+    if (filters?.start) {
+      params.set("start", filters.start);
+    }
+    if (filters?.end) {
+      params.set("end", filters.end);
+    }
+    const query = params.toString();
+    return request<CalendarNoteRecord[]>(`/api/notes${query ? `?${query}` : ""}`);
+  },
 
   createNote: (payload: CalendarNotePayload) =>
     request<CalendarNoteRecord>("/api/notes", jsonRequest("POST", payload)),
@@ -162,6 +176,12 @@ export const api = {
   updateNotePosition: (id: string, payload: Partial<CalendarNotePosition>) =>
     request<CalendarNoteRecord>(
       `/api/notes/${id}/position`,
+      jsonRequest("PATCH", payload),
+    ),
+
+  setNoteHidden: (id: string, payload: CalendarNoteVisibility) =>
+    request<CalendarNoteRecord>(
+      `/api/notes/${id}/hidden`,
       jsonRequest("PATCH", payload),
     ),
 

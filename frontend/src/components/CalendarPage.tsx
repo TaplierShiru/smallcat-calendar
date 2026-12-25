@@ -5,6 +5,7 @@ import { CalendarManager } from "./CalendarManager";
 import { EventModal } from "./EventModal";
 import { MiniCalendar } from "./MiniCalendar";
 import { MonthView } from "./MonthView";
+import { EyeIcon, TrashIcon } from "./NoteIcons";
 import { NoteModal } from "./NoteModal";
 import { SettingsModal } from "./SettingsModal";
 import { TimeGridView } from "./TimeGridView";
@@ -54,8 +55,13 @@ const LAST_START_MINUTES = 23 * 60 + 30;
 const LAST_END_MINUTES = 23 * 60 + 59;
 // Keep 48 in sync with TimeGridView's HOUR_HEIGHT.
 const NOTE_GRID_HEIGHT = 24 * 48;
+const SEARCH_STEP_MS = 1000;
 
 type MoveScope = "all" | "future" | "single";
+type SearchType = "event" | "note";
+type SearchResult =
+  | { kind: "event"; event: CalendarEvent }
+  | { kind: "note"; note: CalendarNote };
 
 interface PendingMove {
   occurrence: CalendarEvent;
@@ -86,6 +92,8 @@ export default function CalendarPage({
   const [calendarId, setCalendarId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
+  const [calendarListQuery, setCalendarListQuery] = useState("");
+  const [noteListQuery, setNoteListQuery] = useState("");
   const [lastEventCalendarId, setLastEventCalendarId] = useState<string | null>(null);
   const [editingCalendarId, setEditingCalendarId] = useState<string | null>(null);
   const [isCreatingCalendar, setIsCreatingCalendar] = useState(false);
@@ -95,6 +103,8 @@ export default function CalendarPage({
   // Selection saved on the account; read once on load, then kept in visibleIds.
   const savedCalendarIds = useRef(user.visible_calendar_ids);
   const notesLoadRequestRef = useRef(0);
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [moveScope, setMoveScope] = useState<MoveScope>("all");
   const [isApplyingMove, setIsApplyingMove] = useState(false);
@@ -107,9 +117,10 @@ export default function CalendarPage({
   const [searchCalendarText, setSearchCalendarText] = useState("");
   const [searchStart, setSearchStart] = useState("");
   const [searchEnd, setSearchEnd] = useState("");
+  const [searchTypes, setSearchTypes] = useState<SearchType[]>([]);
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [searchOptionsOpen, setSearchOptionsOpen] = useState(false);
-  const [searchResults, setSearchResults] = useState<CalendarEvent[] | null>(null);
+  const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchEventsRef = useRef<CalendarEvent[]>([]);
   const searchActiveRef = useRef(false);
@@ -117,11 +128,13 @@ export default function CalendarPage({
   const searchRequestRef = useRef(0);
   const searchFormRef = useRef<HTMLFormElement>(null);
   const searchOptionsRef = useRef<HTMLDetailsElement>(null);
+  const searchDebounceRef = useRef<number | null>(null);
   const searchCriteriaRef = useRef({
     searchText,
     searchCalendar,
     searchStart,
     searchEnd,
+    searchTypes,
     visibleIds,
   });
   searchCriteriaRef.current = {
@@ -129,6 +142,7 @@ export default function CalendarPage({
     searchCalendar,
     searchStart,
     searchEnd,
+    searchTypes,
     visibleIds,
   };
 
@@ -146,17 +160,29 @@ export default function CalendarPage({
     [user.time_zone],
   );
 
+  const days = useMemo(() => {
+    if (view === "day") {
+      return [cursor];
+    }
+
+    if (view === "week") {
+      return getWeekDays(cursor);
+    }
+
+    return getMonthGrid(cursor);
+  }, [cursor, view]);
+
+  const viewRangeStart = toDateKey(days[0]);
+  const viewRangeEnd = toDateKey(days[days.length - 1]);
   const noteWeekStart = toDateKey(startOfWeek(cursor));
   const loadNotes = useCallback(
     async (silent = false) => {
       const requestId = ++notesLoadRequestRef.current;
-      if (view !== "week") {
-        setNotes([]);
-        return;
-      }
-
       try {
-        const next = await api.listNotes(noteWeekStart);
+        const next = await api.listNotes(undefined, {
+          start: viewRangeStart,
+          end: viewRangeEnd,
+        });
         if (requestId === notesLoadRequestRef.current) {
           setNotes(next);
         }
@@ -168,7 +194,7 @@ export default function CalendarPage({
         }
       }
     },
-    [noteWeekStart, view],
+    [viewRangeStart, viewRangeEnd],
   );
 
   // One fetch of all accessible events, filtered to the visible calendars.
@@ -388,6 +414,14 @@ export default function CalendarPage({
     () => new Map(calendars.map((calendar) => [calendar.id, calendar])),
     [calendars],
   );
+  const listedCalendars = useMemo(() => {
+    const query = calendarListQuery.trim().toLocaleLowerCase();
+    return query
+      ? sortedCalendars.filter((calendar) =>
+          calendar.name.toLocaleLowerCase().includes(query),
+        )
+      : sortedCalendars;
+  }, [sortedCalendars, calendarListQuery]);
 
   const handleCreateCalendar = async (name: string, color: EventColor) => {
     try {
@@ -427,53 +461,123 @@ export default function CalendarPage({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [pendingMove, isApplyingMove]);
 
-  const days = useMemo(() => {
-    if (view === "day") {
-      return [cursor];
-    }
-
-    if (view === "week") {
-      return getWeekDays(cursor);
-    }
-
-    return getMonthGrid(cursor);
-  }, [cursor, view]);
-
-  const visibleEvents = useMemo(() => {
-    const rangeStart = toDateKey(days[0]);
-    const rangeEnd = toDateKey(days[days.length - 1]);
-    return expandRecurringEvents(events, rangeStart, rangeEnd);
-  }, [days, events]);
+  const visibleEvents = useMemo(
+    () => expandRecurringEvents(events, viewRangeStart, viewRangeEnd),
+    [events, viewRangeStart, viewRangeEnd],
+  );
 
   const visibleNotes = useMemo(
     () =>
       notes.filter(
         (note) =>
+          !note.hidden &&
           note.week_start === noteWeekStart &&
           visibleIds.includes(note.calendar_id),
       ),
     [notes, noteWeekStart, visibleIds],
   );
 
+  // The API returns notes whose week overlaps the view range; filter out notes
+  // left over from a previous range until the new fetch resolves.
+  const noteWeekMin = toDateKey(addDays(fromDateKey(viewRangeStart), -6));
+  const viewedNotes = useMemo(
+    () =>
+      notes
+        .filter(
+          (note) =>
+            note.week_start >= noteWeekMin &&
+            note.week_start <= viewRangeEnd &&
+            visibleIds.includes(note.calendar_id),
+        )
+        .sort(
+          (a, b) =>
+            b.created_at.localeCompare(a.created_at) ||
+            b.week_start.localeCompare(a.week_start) ||
+            b.x - a.x ||
+            b.id.localeCompare(a.id),
+        ),
+    [notes, noteWeekMin, viewRangeEnd, visibleIds],
+  );
+  const listedNotes = useMemo(() => {
+    const query = noteListQuery.trim().toLocaleLowerCase();
+    return query
+      ? viewedNotes.filter(
+          (note) =>
+            note.title.toLocaleLowerCase().includes(query) ||
+            note.notes.toLocaleLowerCase().includes(query) ||
+            (calendarsById.get(note.calendar_id)?.name ?? "")
+              .toLocaleLowerCase()
+              .includes(query),
+        )
+      : viewedNotes;
+  }, [viewedNotes, noteListQuery, calendarsById]);
+
+  const clearAutoSearch = useCallback(() => {
+    if (searchDebounceRef.current !== null) {
+      window.clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+  }, []);
+
+  const closeSearchOptions = useCallback(() => {
+    if (searchOptionsRef.current) {
+      searchOptionsRef.current.open = false;
+    }
+    setSearchOptionsOpen(false);
+    setSearchCalendarOpen(false);
+  }, []);
+
+  const deactivateSearch = useCallback(() => {
+    clearAutoSearch();
+    searchActiveRef.current = false;
+    searchRequestRef.current += 1;
+    setIsSearchActive(false);
+    setSearchResults(null);
+    setSearchError(null);
+  }, [clearAutoSearch]);
+
   const runSearch = useCallback(async () => {
-    if (!searchActiveRef.current || searchInFlightRef.current) {
+    if (!searchActiveRef.current) {
+      return;
+    }
+    if (searchInFlightRef.current) {
+      searchRequestRef.current += 1;
       return;
     }
 
     searchInFlightRef.current = true;
     const requestId = ++searchRequestRef.current;
-    const { searchText, searchCalendar, searchStart, searchEnd, visibleIds } =
-      searchCriteriaRef.current;
+    const {
+      searchText,
+      searchCalendar,
+      searchStart,
+      searchEnd,
+      searchTypes,
+      visibleIds,
+    } = searchCriteriaRef.current;
 
     try {
       if (searchStart && searchEnd && searchStart > searchEnd) {
         throw new Error("The end date must be on or after the start date.");
       }
 
-      // shortcut: poll all accessible events every 2s; add API-side search if load grows.
-      const allEvents = (await api.listEvents()).map(toDisplayEvent);
+      const activeTypes: SearchType[] =
+        searchTypes.length > 0 ? searchTypes : ["event", "note"];
       const from = searchStart || searchEnd;
       const to = searchEnd || searchStart;
+      // shortcut: poll all accessible events and notes every 2s; add API-side
+      // search if load grows.
+      const [allEvents, allNotes] = await Promise.all([
+        activeTypes.includes("event")
+          ? api.listEvents().then((items) => items.map(toDisplayEvent))
+          : Promise.resolve([]),
+        activeTypes.includes("note")
+          ? api.listNotes(undefined, {
+              start: from || undefined,
+              end: to || undefined,
+            })
+          : Promise.resolve([]),
+      ]);
       const rangeEvents =
         from && to ? expandRecurringEvents(allEvents, from, to) : allEvents;
       const calendarIds =
@@ -486,21 +590,42 @@ export default function CalendarPage({
 
       if (requestId === searchRequestRef.current && searchActiveRef.current) {
         searchEventsRef.current = allEvents;
+        const matchingEvents: SearchResult[] = rangeEvents
+          .filter(
+            (event) =>
+              (!calendarIds || calendarIds.has(event.calendar_id)) &&
+              (!query || event.title.toLocaleLowerCase().includes(query)) &&
+              (!from || event.end_date >= from) &&
+              (!to || event.date <= to),
+          )
+          .sort(
+            (a, b) =>
+              a.date.localeCompare(b.date) ||
+              (a.start ?? "").localeCompare(b.start ?? "") ||
+              a.title.localeCompare(b.title),
+          )
+          .map((event) => ({ kind: "event" as const, event }));
+        const matchingNotes: SearchResult[] = allNotes
+          .filter(
+            (note) =>
+              (!calendarIds || calendarIds.has(note.calendar_id)) &&
+              (!query ||
+                note.title.toLocaleLowerCase().includes(query) ||
+                note.notes.toLocaleLowerCase().includes(query)),
+          )
+          .sort(
+            (a, b) =>
+              a.week_start.localeCompare(b.week_start) ||
+              a.title.localeCompare(b.title),
+          )
+          .map((note) => ({ kind: "note" as const, note }));
         setSearchResults(
-          rangeEvents
-            .filter(
-              (event) =>
-                (!calendarIds || calendarIds.has(event.calendar_id)) &&
-                (!query || event.title.toLocaleLowerCase().includes(query)) &&
-                (!from || event.end_date >= from) &&
-                (!to || event.date <= to),
-            )
-            .sort(
-              (a, b) =>
-                a.date.localeCompare(b.date) ||
-                (a.start ?? "").localeCompare(b.start ?? "") ||
-                a.title.localeCompare(b.title),
-            ),
+          [...matchingEvents, ...matchingNotes].sort(
+            (a, b) =>
+              searchResultDate(a).localeCompare(searchResultDate(b)) ||
+              Number(a.kind === "note") - Number(b.kind === "note") ||
+              searchResultTitle(a).localeCompare(searchResultTitle(b)),
+          ),
         );
         setSearchError(null);
       }
@@ -508,7 +633,9 @@ export default function CalendarPage({
       if (requestId === searchRequestRef.current && searchActiveRef.current) {
         setSearchResults([]);
         setSearchError(
-          error instanceof Error ? error.message : "Could not search events.",
+          error instanceof Error
+            ? error.message
+            : "Could not search events and notes.",
         );
       }
     } finally {
@@ -519,14 +646,41 @@ export default function CalendarPage({
     }
   }, [toDisplayEvent]);
 
+  const startAutoSearch = () => {
+    clearAutoSearch();
+    searchDebounceRef.current = window.setTimeout(() => {
+      searchDebounceRef.current = null;
+      if (searchOptionsRef.current?.open) {
+        return;
+      }
+      const wasActive = searchActiveRef.current;
+      searchActiveRef.current = true;
+      setIsSearchActive(true);
+      if (wasActive) {
+        void runSearch();
+      }
+    }, SEARCH_STEP_MS);
+  };
+
   const handleSearch = (submitEvent: FormEvent<HTMLFormElement>) => {
     submitEvent.preventDefault();
+    clearAutoSearch();
     searchActiveRef.current = true;
     searchRequestRef.current += 1;
     setIsSearchActive(true);
     setSearchResults(null);
     setSearchError(null);
     void runSearch();
+  };
+
+  const handleSearchTextChange = (value: string) => {
+    setSearchText(value);
+    closeSearchOptions();
+    if (value.trim()) {
+      startAutoSearch();
+    } else {
+      deactivateSearch();
+    }
   };
 
   useEffect(() => {
@@ -544,23 +698,23 @@ export default function CalendarPage({
   }, [isSearchActive, searchOptionsOpen, runSearch]);
 
   const resetSearch = () => {
+    clearAutoSearch();
     searchActiveRef.current = false;
     searchRequestRef.current += 1;
-    if (searchOptionsRef.current) {
-      searchOptionsRef.current.open = false;
-    }
+    closeSearchOptions();
     setSearchText("");
+    setSearchTypes([]);
     setSearchCalendar("all");
-    setSearchCalendarOpen(false);
     setSearchCalendarText("");
     setSearchStart("");
     setSearchEnd("");
     setIsSearchActive(false);
-    setSearchOptionsOpen(false);
     setSearchResults(null);
     setSearchError(null);
     searchEventsRef.current = [];
   };
+
+  useEffect(() => clearAutoSearch, [clearAutoSearch]);
 
   useEffect(() => {
     const dismissSearch = (event: PointerEvent) => {
@@ -574,21 +728,13 @@ export default function CalendarPage({
         return;
       }
 
-      searchActiveRef.current = false;
-      searchRequestRef.current += 1;
-      if (searchOptionsRef.current) {
-        searchOptionsRef.current.open = false;
-      }
-      setSearchOptionsOpen(false);
-      setSearchCalendarOpen(false);
-      setIsSearchActive(false);
-      setSearchResults(null);
-      setSearchError(null);
+      closeSearchOptions();
+      deactivateSearch();
     };
 
     document.addEventListener("pointerdown", dismissSearch);
     return () => document.removeEventListener("pointerdown", dismissSearch);
-  }, []);
+  }, [closeSearchOptions, deactivateSearch]);
 
   useEventReminders(events, user.time_zone);
 
@@ -671,6 +817,17 @@ export default function CalendarPage({
     setNoteEditor({ note });
   }, []);
 
+  const openViewedNote = useCallback(
+    (note: CalendarNote) => {
+      if (view !== "week" || note.week_start !== noteWeekStart) {
+        handleViewChange("week");
+        setCursor(fromDateKey(note.week_start));
+      }
+      setNoteEditor({ note });
+    },
+    [handleViewChange, noteWeekStart, view],
+  );
+
   const closeNoteEditor = useCallback(() => setNoteEditor(null), []);
 
   const handleSaveNote = useCallback(
@@ -740,6 +897,42 @@ export default function CalendarPage({
     [loadNotes],
   );
 
+  const handleToggleNoteHidden = useCallback(
+    (note: CalendarNote) => {
+      const current = notesRef.current.find((item) => item.id === note.id);
+      const hidden = !(current ?? note).hidden;
+      notesRef.current = notesRef.current.map((item) =>
+        item.id === note.id ? { ...item, hidden } : item,
+      );
+      setNotes(notesRef.current);
+      void api.setNoteHidden(note.id, { hidden }).catch((error: unknown) => {
+        notify.error(error instanceof Error ? error.message : "Could not update note visibility.");
+        void loadNotes(true);
+      });
+    },
+    [loadNotes],
+  );
+
+  const handleQuickDeleteNote = useCallback(
+    async (note: CalendarNote) => {
+      if (!window.confirm(`Delete note “${note.title}”?`)) {
+        return;
+      }
+
+      try {
+        await api.deleteNote(note.id);
+        setNotes((current) => current.filter((item) => item.id !== note.id));
+        setNoteEditor((current) =>
+          current?.note?.id === note.id ? null : current,
+        );
+        notify.success("Note deleted.");
+      } catch (error) {
+        notify.error(error instanceof Error ? error.message : "Could not delete the note.");
+      }
+    },
+    [],
+  );
+
   const handleDeleteNote = useCallback(async () => {
     if (!noteEditor?.note) {
       return;
@@ -769,7 +962,15 @@ export default function CalendarPage({
     [events],
   );
 
-  const openSearchResult = (event: CalendarEvent) => {
+  const openSearchResult = (result: SearchResult) => {
+    if (result.kind === "note") {
+      handleViewChange("week");
+      setCursor(fromDateKey(result.note.week_start));
+      setNoteEditor({ note: result.note });
+      return;
+    }
+
+    const event = result.event;
     const source = event.series_id
       ? searchEventsRef.current.find((item) => item.id === event.series_id)
       : event;
@@ -1146,6 +1347,7 @@ export default function CalendarPage({
   );
   const searchHasContent =
     Boolean(searchText || searchCalendarText || searchStart || searchEnd) ||
+    searchTypes.length > 0 ||
     searchCalendar !== "all" ||
     isSearchActive ||
     searchOptionsOpen ||
@@ -1158,6 +1360,14 @@ export default function CalendarPage({
     <form
       ref={searchFormRef}
       className="header-search"
+      onPointerDown={(event) => {
+        if (
+          event.target instanceof Node &&
+          !searchOptionsRef.current?.contains(event.target)
+        ) {
+          closeSearchOptions();
+        }
+      }}
       onSubmit={(event) => void handleSearch(event)}
     >
       <div className="header-search-main">
@@ -1165,15 +1375,15 @@ export default function CalendarPage({
           id="event-search-query"
           type="search"
           value={searchText}
-          onChange={(event) => setSearchText(event.target.value)}
+          onChange={(event) => handleSearchTextChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
           }}
-          placeholder="Search events"
-          aria-label="Search event names"
+          placeholder="Search events and notes"
+          aria-label="Search events and notes"
           aria-busy={isSearchActive && searchResults === null}
         />
         <button
@@ -1223,6 +1433,45 @@ export default function CalendarPage({
             </svg>
           </summary>
           <div className="header-search-menu">
+            <div className="field header-search-types">
+              <span className="field-label" id="event-search-type-label">
+                Search types
+              </span>
+              <div
+                className="header-search-type-options"
+                role="group"
+                aria-labelledby="event-search-type-label"
+              >
+                {(["event", "note"] as const).map((type) => (
+                  <label
+                    key={type}
+                    className={`header-search-type-option${
+                      searchTypes.includes(type) ? " is-selected" : ""
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={searchTypes.includes(type)}
+                      onChange={() =>
+                        setSearchTypes((current) =>
+                          current.includes(type)
+                            ? current.filter((item) => item !== type)
+                            : [...current, type],
+                        )
+                      }
+                    />
+                    <span>{type === "event" ? "Events" : "Notes"}</span>
+                  </label>
+                ))}
+              </div>
+              <span className="header-search-types-hint-slot">
+                {searchTypes.length === 0 && (
+                  <span className="header-search-types-hint">
+                    None selected searches both.
+                  </span>
+                )}
+              </span>
+            </div>
             <div className="field header-search-calendar">
               <span className="field-label" id="event-search-calendar-label">
                 Calendar
@@ -1349,13 +1598,26 @@ export default function CalendarPage({
                 onChange={(event) => setSearchEnd(event.target.value)}
               />
             </div>
-            <button
-              type="button"
-              className="btn btn-ghost header-search-reset"
-              onClick={resetSearch}
-            >
-              Reset
-            </button>
+            <div className="header-search-actions">
+              <button
+                type="button"
+                className="btn header-search-action-btn"
+                onClick={() => {
+                  setSearchStart(viewRangeStart);
+                  setSearchEnd(viewRangeEnd);
+                }}
+                title={`Use ${formatSearchDate(viewRangeStart)} – ${formatSearchDate(viewRangeEnd)}`}
+              >
+                Use date range from current view
+              </button>
+              <button
+                type="button"
+                className="btn header-search-action-btn"
+                onClick={resetSearch}
+              >
+                Reset
+              </button>
+            </div>
           </div>
         </details>
       </div>
@@ -1364,7 +1626,7 @@ export default function CalendarPage({
           <div className="event-search-results-head">
             <strong>
               {searchResults === null
-                ? "Searching events…"
+                ? "Searching…"
                 : `${searchResults.length} ${
                     searchResults.length === 1 ? "result" : "results"
                   }`}
@@ -1372,37 +1634,77 @@ export default function CalendarPage({
           </div>
           {searchError && <p className="event-search-error" role="alert">{searchError}</p>}
           {searchResults?.length === 0 && !searchError && (
-            <p className="event-search-empty">No events found.</p>
+            <p className="event-search-empty">No results found.</p>
           )}
-          {searchResults?.map((event) => {
-            const calendar = calendarsById.get(event.calendar_id);
+          {searchResults?.map((result) => {
+            const calendar = calendarsById.get(
+              result.kind === "event"
+                ? result.event.calendar_id
+                : result.note.calendar_id,
+            );
+            const calendarLabel = (owner?: string) => (
+              <span className="event-search-result-calendar">
+                <span
+                  className={`calendar-dot event-${calendar?.color ?? "blue"}`}
+                  aria-hidden="true"
+                />
+                <span className="event-search-calendar-name">
+                  {calendar?.name ?? "Unknown calendar"}
+                </span>
+                {owner && <span className="event-search-owner">{owner}</span>}
+              </span>
+            );
+
+            if (result.kind === "note") {
+              const weekEnd = toDateKey(
+                addDays(fromDateKey(result.note.week_start), 6),
+              );
+              return (
+                <button
+                  type="button"
+                  className="event-search-result"
+                  key={`note-${result.note.id}`}
+                  onClick={() => openSearchResult(result)}
+                >
+                  <span className="event-search-result-details">
+                    <span className="event-search-result-name">
+                      <span className="event-search-type">Note</span>
+                      <strong>{result.note.title}</strong>
+                    </span>
+                    {result.note.notes && (
+                      <span className="event-search-result-snippet">
+                        {result.note.notes}
+                      </span>
+                    )}
+                    {calendarLabel()}
+                  </span>
+                  <span className="event-search-result-time">
+                    <span>
+                      {formatSearchDate(result.note.week_start)} – {formatSearchDate(weekEnd)}
+                    </span>
+                  </span>
+                </button>
+              );
+            }
+
+            const event = result.event;
             return (
               <button
                 type="button"
                 className="event-search-result"
-                key={event.id}
-                onClick={() => openSearchResult(event)}
+                key={`event-${event.id}`}
+                onClick={() => openSearchResult(result)}
               >
                 <span className="event-search-result-details">
                   <span className="event-search-result-name">
+                    <span className="event-search-type">Event</span>
                     <span
                       className={`calendar-dot event-${event.color}`}
                       aria-hidden="true"
                     />
                     <strong>{event.title}</strong>
                   </span>
-                  <span className="event-search-result-calendar">
-                    <span
-                      className={`calendar-dot event-${calendar?.color ?? "blue"}`}
-                      aria-hidden="true"
-                    />
-                    <span className="event-search-calendar-name">
-                      {calendar?.name ?? "Unknown calendar"}
-                    </span>
-                    <span className="event-search-owner">
-                      {event.created_by_email ?? "Unknown owner"}
-                    </span>
-                  </span>
+                  {calendarLabel(event.created_by_email ?? "Unknown owner")}
                 </span>
                 <span className="event-search-result-time">
                   <span>
@@ -1474,7 +1776,16 @@ export default function CalendarPage({
                 +
               </button>
             </div>
-            {sortedCalendars.map((calendar) => {
+            <SidebarListSearch
+              value={calendarListQuery}
+              onChange={setCalendarListQuery}
+              placeholder="Search calendars"
+              ariaLabel="Search all calendars"
+            />
+            {listedCalendars.length === 0 && (
+              <p className="sidebar-list-empty">No calendars found.</p>
+            )}
+            {listedCalendars.map((calendar) => {
               const isVisible = visibleIds.includes(calendar.id);
               return (
                 <div
@@ -1519,6 +1830,79 @@ export default function CalendarPage({
                 </div>
               );
             })}
+          </div>
+
+          <div className="note-list">
+            <div className="note-list-head">
+              <span className="note-list-title">Notes in view</span>
+              <span className="note-list-count">{listedNotes.length}</span>
+            </div>
+            <SidebarListSearch
+              value={noteListQuery}
+              onChange={setNoteListQuery}
+              placeholder="Search notes"
+              ariaLabel="Search notes in view"
+            />
+            {listedNotes.length === 0 ? (
+              <p className="sidebar-list-empty">
+                {noteListQuery.trim() ? "No matching notes." : "No notes in this view."}
+              </p>
+            ) : (
+              listedNotes.map((note) => {
+                const calendar = calendarsById.get(note.calendar_id);
+                const canEdit = calendar?.role !== "viewer";
+                return (
+                  <div
+                    key={note.id}
+                    className={`viewed-note note-color-${note.color}${
+                      note.hidden ? " is-hidden" : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="viewed-note-open"
+                      title={`Edit note: ${note.title}`}
+                      onClick={() => openViewedNote(note)}
+                    >
+                      <span className="viewed-note-title">{note.title}</span>
+                      <span className="viewed-note-calendar">
+                        <span
+                          className={`calendar-dot event-${calendar?.color ?? "blue"}`}
+                          aria-hidden="true"
+                        />
+                        {calendar?.name ?? "Calendar unavailable"}
+                      </span>
+                    </button>
+                    <div className="viewed-note-actions">
+                      <button
+                        type="button"
+                        className="note-icon-btn"
+                        aria-label={`${note.hidden ? "Show" : "Hide"} note: ${note.title}`}
+                        title={
+                          note.hidden
+                            ? "Show in week view"
+                            : "Hide from week view"
+                        }
+                        disabled={!canEdit}
+                        onClick={() => handleToggleNoteHidden(note)}
+                      >
+                        <EyeIcon hidden={note.hidden} />
+                      </button>
+                      <button
+                        type="button"
+                        className="note-icon-btn is-danger"
+                        aria-label={`Delete note: ${note.title}`}
+                        title="Delete note"
+                        disabled={!canEdit}
+                        onClick={() => void handleQuickDeleteNote(note)}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
 
           <div className="sidebar-user">
@@ -1615,6 +1999,8 @@ export default function CalendarPage({
                 onCreate={openCreate}
                 onCreateAllDay={openCreateAllDay}
                 onEditNote={openEditNote}
+                onToggleNoteHidden={handleToggleNoteHidden}
+                onDeleteNote={(note) => void handleQuickDeleteNote(note)}
                 onMoveNote={handleMoveNote}
                 onResizeNote={handleResizeNote}
                 onEdit={openEdit}
@@ -1643,12 +2029,22 @@ export default function CalendarPage({
       {noteEditor && (
         <NoteModal
           key={noteEditor.note?.id ?? "new-note"}
-          note={noteEditor.note}
+          note={
+            noteEditor.note
+              ? (notes.find((note) => note.id === noteEditor.note?.id) ??
+                noteEditor.note)
+              : undefined
+          }
           calendars={calendars}
           defaultCalendarId={defaultEventCalendarId}
           onClose={closeNoteEditor}
           onSave={handleSaveNote}
           onDelete={handleDeleteNote}
+          onToggleHidden={() => {
+            if (noteEditor.note) {
+              handleToggleNoteHidden(noteEditor.note);
+            }
+          }}
           onAttachmentsChange={handleNoteAttachmentsChange}
         />
       )}
@@ -1825,6 +2221,47 @@ export default function CalendarPage({
   );
 }
 
+function SidebarListSearch({
+  value,
+  onChange,
+  placeholder,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  ariaLabel: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="sidebar-list-search-wrap">
+      <input
+        ref={inputRef}
+        className="sidebar-list-search"
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+      />
+      {value && (
+        <button
+          type="button"
+          className="sidebar-list-search-clear"
+          aria-label="Clear search"
+          title="Clear search"
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
 function storedView(): CalendarView {
   try {
     const value = localStorage.getItem("calendar.default-view");
@@ -1842,6 +2279,14 @@ function formatShortDate(key: string): string {
     month: "short",
     day: "numeric",
   });
+}
+
+function searchResultDate(result: SearchResult): string {
+  return result.kind === "event" ? result.event.date : result.note.week_start;
+}
+
+function searchResultTitle(result: SearchResult): string {
+  return result.kind === "event" ? result.event.title : result.note.title;
 }
 
 function formatSearchDate(key: string): string {
