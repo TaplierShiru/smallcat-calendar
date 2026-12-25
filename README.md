@@ -1,6 +1,6 @@
 <div align="center" style="background-color: #fbfcfd">
-  <h1><img src="images/service name.png" alt="Smallcat Calendar" width="420"></h1>
-  <img src="images/icon calendar.png" alt="Calendar icon" width="100">
+  <h1><img src="images/service-name.png" alt="Smallcat Calendar" width="420"></h1>
+  <img src="images/icon-calendar.png" alt="Calendar icon" width="100">
   <img src="images/mascot.png" alt="Smallcat mascot" width="100">
 </div>
 
