@@ -20,6 +20,7 @@ import {
   zonedMinutes,
 } from "../lib/date";
 import {
+  DRAFT_EVENT_ID,
   eventCoversDate,
   eventSegmentForDay,
   formatEventTooltip,
@@ -61,8 +62,12 @@ interface TimeGridViewProps {
   notes: CalendarNote[];
   calendarsById: Map<string, Calendar>;
   timeZone: string;
-  onCreate: (date: Date, start?: string) => void;
-  onCreateAllDay: (date: Date) => void;
+  onCreate: (
+    date: Date,
+    start: string,
+    anchor: { x: number; y: number },
+  ) => void;
+  onCreateAllDay: (date: Date, anchor: { x: number; y: number }) => void;
   onEditNote: (note: CalendarNote) => void;
   onToggleNoteHidden: (note: CalendarNote) => void;
   onDeleteNote: (note: CalendarNote) => void;
@@ -71,7 +76,7 @@ interface TimeGridViewProps {
     position: Pick<CalendarNote, "x" | "y">,
   ) => void;
   onResizeNote: (id: string, width: number, height: number) => void;
-  onEdit: (event: CalendarEvent) => void;
+  onView: (event: CalendarEvent, anchor: HTMLElement) => void;
   onMoveEvent: (event: CalendarEvent, schedule: EventSchedule) => void;
   onEventDragChange: (event: CalendarEvent | null) => void;
   onNavigateWeek: (direction: -1 | 1) => void;
@@ -117,7 +122,7 @@ export function TimeGridView({
   onDeleteNote,
   onMoveNote,
   onResizeNote,
-  onEdit,
+  onView,
   onMoveEvent,
   onEventDragChange,
   onNavigateWeek,
@@ -233,7 +238,10 @@ export function TimeGridView({
       LAST_START_MINUTES,
     );
 
-    onCreate(day, minutesToTime(snapped));
+    onCreate(day, minutesToTime(snapped), {
+      x: clickEvent.clientX,
+      y: clickEvent.clientY,
+    });
   };
 
   const handleDragStartTimed = (
@@ -610,7 +618,8 @@ export function TimeGridView({
                             }`}
                             aria-hidden="true"
                           />
-                          {dragOrigin.event.title}
+                          {dragOrigin.event.title ||
+                            (dragOrigin.event.id === DRAFT_EVENT_ID ? "New event" : "")}
                         </button>
                       )}
                     </div>
@@ -633,7 +642,12 @@ export function TimeGridView({
                     ? ` event-${draggedEvent.color}`
                     : ""
                 }`}
-                onClick={() => onCreateAllDay(day)}
+                onClick={(clickEvent) =>
+                  onCreateAllDay(day, {
+                    x: clickEvent.clientX,
+                    y: clickEvent.clientY,
+                  })
+                }
                 onDragOver={(dragEvent) => {
                   if (dragRef.current?.kind === "allday") {
                     dragEvent.preventDefault();
@@ -653,40 +667,47 @@ export function TimeGridView({
                 onDrop={(dropEvent) => handleAllDayDrop(dropEvent, day)}
                 title={`Create all-day event on ${day.toLocaleDateString()}`}
               >
-                {allDayEvents.map((event) => (
-                  <button
-                    key={event.id}
-                    type="button"
-                    draggable
-                    className={`allday-chip event-${event.color}${
-                      draggingId === event.id ? " is-dragging" : ""
-                    }`}
-                    title={formatEventTooltip(event)}
-                    onDragStart={(dragEvent) =>
-                      handleDragStartAllDay(dragEvent, event, dateKey)
-                    }
-                    onDragEnd={handleDragEnd}
-                    onClick={(clickEvent) => {
-                      clickEvent.stopPropagation();
-                      onEdit(event);
-                    }}
-                  >
-                    <span
-                      className={`event-calendar-bar event-${
-                        calendarsById.get(event.calendar_id)?.color ?? "blue"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {event.title}
-                  </button>
-                ))}
+                {allDayEvents.map((event) => {
+                  const isDraft = event.id === DRAFT_EVENT_ID;
+                  return (
+                    <button
+                      key={event.id}
+                      type="button"
+                      draggable
+                      data-draft-event={isDraft ? "true" : undefined}
+                      className={`allday-chip event-${event.color}${
+                        draggingId === event.id ? " is-dragging" : ""
+                      }${isDraft ? " is-draft" : ""}`}
+                      title={isDraft ? "New event" : formatEventTooltip(event)}
+                      onDragStart={(dragEvent) =>
+                        handleDragStartAllDay(dragEvent, event, dateKey)
+                      }
+                      onDragEnd={handleDragEnd}
+                      onClick={(clickEvent) => {
+                        clickEvent.stopPropagation();
+                        if (!isDraft) {
+                          onView(event, clickEvent.currentTarget);
+                        }
+                      }}
+                    >
+                      <span
+                        className={`event-calendar-bar event-${
+                          calendarsById.get(event.calendar_id)?.color ?? "blue"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {event.title || (isDraft ? "New event" : "")}
+                    </button>
+                  );
+                })}
 
                 {dragOverAllDay === dateKey && draggedEvent?.all_day && (
                   <div
                     className={`allday-chip allday-chip--ghost event-${draggedEvent.color}`}
                     aria-hidden="true"
                   >
-                    {draggedEvent.title}
+                    {draggedEvent.title ||
+                      (draggedEvent.id === DRAFT_EVENT_ID ? "New event" : "")}
                   </div>
                 )}
               </div>
@@ -739,7 +760,8 @@ export function TimeGridView({
                               aria-hidden="true"
                             />
                             <span className="timegrid-event-title">
-                              {dragOrigin.event.title}
+                              {dragOrigin.event.title ||
+                                (dragOrigin.event.id === DRAFT_EVENT_ID ? "New event" : "")}
                             </span>
                           </button>
                         )}
@@ -915,7 +937,8 @@ export function TimeGridView({
                       aria-hidden="true"
                     >
                       <span className="timegrid-event-title">
-                        {draggedEvent.title}
+                        {draggedEvent.title ||
+                          (draggedEvent.id === DRAFT_EVENT_ID ? "New event" : "")}
                       </span>
                       <span className="timegrid-event-time">
                         {formatTime(minutesToTime(dragPreview.startMinutes))} –{" "}
@@ -939,6 +962,7 @@ export function TimeGridView({
                     const width = 100 / position.columns;
                     const left = position.column * width;
                     const compact = height < 44;
+                    const isDraft = segment.event.id === DRAFT_EVENT_ID;
                     const canDrag = segment.event.date === segment.event.end_date;
                     const timeLabel = segmentTimeLabel(segment);
 
@@ -947,9 +971,12 @@ export function TimeGridView({
                         key={segment.event.id}
                         type="button"
                         draggable={canDrag}
+                        data-draft-event={isDraft ? "true" : undefined}
                         className={`timegrid-event event-${segment.event.color}${
                           compact ? " is-compact" : ""
-                        }${draggingId === segment.event.id ? " is-dragging" : ""}`}
+                        }${draggingId === segment.event.id ? " is-dragging" : ""}${
+                          isDraft ? " is-draft" : ""
+                        }`}
                         style={{
                           top,
                           height,
@@ -964,9 +991,13 @@ export function TimeGridView({
                         onDragEnd={canDrag ? handleDragEnd : undefined}
                         onClick={(clickEvent) => {
                           clickEvent.stopPropagation();
-                          onEdit(segment.event);
+                          if (!isDraft) {
+                            onView(segment.event, clickEvent.currentTarget);
+                          }
                         }}
-                        title={formatEventTooltip(segment.event)}
+                        title={
+                          isDraft ? "New event" : formatEventTooltip(segment.event)
+                        }
                       >
                         <span
                           className={`event-calendar-bar event-${
@@ -975,7 +1006,9 @@ export function TimeGridView({
                           }`}
                           aria-hidden="true"
                         />
-                        <span className="timegrid-event-title">{segment.event.title}</span>
+                        <span className="timegrid-event-title">
+                          {segment.event.title || (isDraft ? "New event" : "")}
+                        </span>
                         {!compact && timeLabel && (
                           <span className="timegrid-event-time">{timeLabel}</span>
                         )}

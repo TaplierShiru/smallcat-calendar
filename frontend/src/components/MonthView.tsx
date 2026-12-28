@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { daysBetween, getMonthGrid, getWeekdayLabels, toDateKey, zonedDateKey } from "../lib/date";
 import {
+  DRAFT_EVENT_ID,
   eventCoversDate,
   formatEventTooltip,
   shiftEventByDays,
@@ -13,8 +14,8 @@ interface MonthViewProps {
   events: CalendarEvent[];
   calendarsById: Map<string, Calendar>;
   timeZone: string;
-  onCreate: (date: Date) => void;
-  onEdit: (event: CalendarEvent) => void;
+  onCreate: (date: Date, anchor: { x: number; y: number }) => void;
+  onView: (event: CalendarEvent, anchor: HTMLElement) => void;
   onShowDay: (date: Date) => void;
   onMoveEvent: (event: CalendarEvent, schedule: EventSchedule) => void;
   onEventDragChange: (event: CalendarEvent | null) => void;
@@ -46,7 +47,7 @@ export function MonthView({
   calendarsById,
   timeZone,
   onCreate,
-  onEdit,
+  onView,
   onShowDay,
   onMoveEvent,
   onEventDragChange,
@@ -226,6 +227,12 @@ export function MonthView({
             const dayEvents = events
               .filter((event) => eventCoversDate(event, dateKey))
               .sort((a, b) => {
+                if (a.id === DRAFT_EVENT_ID) {
+                  return -1;
+                }
+                if (b.id === DRAFT_EVENT_ID) {
+                  return 1;
+                }
                 if (a.all_day !== b.all_day) {
                   return a.all_day ? -1 : 1;
                 }
@@ -255,7 +262,9 @@ export function MonthView({
               <div
                 key={dateKey}
                 className={cellClasses.join(" ")}
-                onClick={() => onCreate(day)}
+                onClick={(clickEvent) =>
+                  onCreate(day, { x: clickEvent.clientX, y: clickEvent.clientY })
+                }
                 onDragOver={(dragEvent) => {
                   if (dragEvent.dataTransfer.types.includes("text/plain")) {
                     dragEvent.preventDefault();
@@ -276,40 +285,51 @@ export function MonthView({
                 </div>
 
                 <div className="month-events">
-                  {visibleEvents.map((event) => (
-                    <button
-                      key={event.id}
-                      type="button"
-                      draggable
-                      className={`month-event event-${event.color}${
-                        draggingId === event.id ? " is-dragging" : ""
-                      }`}
-                      title={formatEventTooltip(event)}
-                      onDragStart={(dragEvent) =>
-                        handleDragStart(dragEvent, event, dateKey)
-                      }
-                      onDragEnd={handleDragEnd}
-                      onClick={(clickEvent) => {
-                        clickEvent.stopPropagation();
-                        onEdit(event);
-                      }}
-                    >
-                      <span
-                        className={`event-calendar-bar event-${
-                          calendarsById.get(event.calendar_id)?.color ?? "blue"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="month-event-title">{event.title}</span>
-                    </button>
-                  ))}
+                  {visibleEvents.map((event) => {
+                    const isDraft = event.id === DRAFT_EVENT_ID;
+                    return (
+                      <button
+                        key={event.id}
+                        type="button"
+                        draggable
+                        data-draft-event={isDraft ? "true" : undefined}
+                        className={`month-event event-${event.color}${
+                          draggingId === event.id ? " is-dragging" : ""
+                        }${isDraft ? " is-draft" : ""}`}
+                        title={isDraft ? "New event" : formatEventTooltip(event)}
+                        onDragStart={(dragEvent) =>
+                          handleDragStart(dragEvent, event, dateKey)
+                        }
+                        onDragEnd={handleDragEnd}
+                        onClick={(clickEvent) => {
+                          clickEvent.stopPropagation();
+                          if (!isDraft) {
+                            onView(event, clickEvent.currentTarget);
+                          }
+                        }}
+                      >
+                        <span
+                          className={`event-calendar-bar event-${
+                            calendarsById.get(event.calendar_id)?.color ?? "blue"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="month-event-title">
+                          {event.title || (isDraft ? "New event" : "")}
+                        </span>
+                      </button>
+                    );
+                  })}
 
                   {dragOverKey === dateKey && draggedEvent && (
                     <div
                       className={`month-event month-event--ghost event-${draggedEvent.color}`}
                       aria-hidden="true"
                     >
-                      <span className="month-event-title">{draggedEvent.title}</span>
+                      <span className="month-event-title">
+                        {draggedEvent.title ||
+                          (draggedEvent.id === DRAFT_EVENT_ID ? "New event" : "")}
+                      </span>
                     </div>
                   )}
 
@@ -354,7 +374,8 @@ export function MonthView({
                           aria-hidden="true"
                         />
                         <span className="month-event-title">
-                          {dragOrigin.event.title}
+                          {dragOrigin.event.title ||
+                            (dragOrigin.event.id === DRAFT_EVENT_ID ? "New event" : "")}
                         </span>
                       </button>
                     </div>

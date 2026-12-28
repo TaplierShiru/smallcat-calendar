@@ -658,7 +658,8 @@ button:focus-visible {
   overflow: visible;
 }
 
-.header-search-calendar-query {
+.header-search-calendar-query,
+.calendar-select-query {
   flex: none;
   width: 100%;
   margin-bottom: 0.3rem;
@@ -671,18 +672,64 @@ button:focus-visible {
   font-size: 0.78rem;
 }
 
-.header-search-calendar-query:focus {
+.header-search-calendar-query:focus,
+.calendar-select-query:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(22, 139, 85, 0.14);
 }
 
-.header-search-calendar-options {
+.calendar-select-search {
+  position: relative;
+  flex: none;
+  margin-bottom: 0.3rem;
+}
+
+.calendar-select-search .calendar-select-query {
+  margin-bottom: 0;
+  padding-right: 1.7rem;
+}
+
+.calendar-select-query::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.calendar-select-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 0.2rem;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.calendar-select-search-clear:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.header-search-calendar-options,
+.calendar-select-options {
+  display: flex;
+  flex-direction: column;
   max-height: 220px;
   overflow-y: auto;
 }
 
-.header-search-calendar-empty {
+.header-search-calendar-empty,
+.calendar-select-empty {
   margin: 0;
   padding: 0.4rem 0.5rem;
   color: var(--muted);
@@ -826,9 +873,19 @@ button:focus-visible {
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.icon-btn:hover {
+.icon-btn:hover:not(:disabled) {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.icon-btn.is-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .range-title {
@@ -1509,6 +1566,11 @@ button:focus-visible {
   overflow: auto;
 }
 
+.calendar-select-menu-searchable {
+  max-height: none;
+  overflow: visible;
+}
+
 .calendar-option {
   display: flex;
   align-items: center;
@@ -1710,8 +1772,14 @@ button:focus-visible {
   .header-search-types-hint,
   .today-btn.is-drag-target,
   .mini-nav-btn.is-drag-target,
-  .note-hide-label {
+  .note-hide-label,
+  .event-popover {
     animation: none;
+  }
+
+  .event-create-description-row,
+  .event-create-description-toggle {
+    transition: none;
   }
 
   .eye-icon,
@@ -3137,6 +3205,18 @@ button:focus-visible {
   z-index: 1;
 }
 
+.month-event.is-draft,
+.allday-chip.is-draft,
+.timegrid-event.is-draft {
+  outline: 2px dashed var(--evt);
+  outline-offset: -2px;
+}
+
+.month-event.is-draft .month-event-title,
+.timegrid-event.is-draft .timegrid-event-title {
+  opacity: 0.7;
+}
+
 /* Event modal -------------------------------------------------------- */
 
 .modal-overlay {
@@ -3564,6 +3644,263 @@ button:focus-visible {
   width: min(500px, 100%);
 }
 
+.event-popover {
+  position: fixed;
+  z-index: 91;
+  width: min(420px, calc(100vw - 24px));
+  pointer-events: auto;
+  filter:
+    drop-shadow(0 12px 28px rgba(15, 23, 42, 0.22))
+    drop-shadow(0 2px 6px rgba(15, 23, 42, 0.08));
+  animation: popover-in 0.16s ease;
+}
+
+.event-popover.is-dragging-draft {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.event-popover-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  background: #ffffff;
+  border-radius: 16px;
+}
+
+.event-popover-arrow {
+  position: absolute;
+  z-index: 0;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  transform: rotate(45deg);
+}
+
+.event-popover[data-placement="right"] .event-popover-arrow {
+  left: -5px;
+}
+
+.event-popover[data-placement="left"] .event-popover-arrow {
+  right: -5px;
+}
+
+.event-popover[data-placement="bottom"] .event-popover-arrow {
+  top: -5px;
+}
+
+.event-popover[data-placement="top"] .event-popover-arrow {
+  bottom: -5px;
+}
+
+.event-create-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+
+.event-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.15rem 1.35rem 1.25rem;
+}
+
+.event-create-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.event-create-title {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  padding: 0.2rem 0 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.event-create-close {
+  flex: none;
+  margin: -0.35rem -0.5rem -0.35rem 0;
+}
+
+.event-create-title::placeholder {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.event-create-title:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.event-create-form .field input,
+.event-create-form .field textarea,
+.event-create-form .calendar-select-toggle {
+  background: #ffffff;
+}
+
+.event-create-description-region {
+  display: flex;
+  flex-direction: column;
+}
+
+.event-create-description-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.16s ease,
+    opacity 0.16s ease,
+    visibility 0s linear 0s;
+}
+
+.event-create-description-row.is-collapsed {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.16s ease,
+    opacity 0.16s ease,
+    visibility 0s linear 0.16s;
+}
+
+.event-create-description-row-inner {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.event-create-description-toggle {
+  align-self: flex-start;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  padding: 0.4rem 0.65rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.event-create-description-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.event-create-description-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.event-create-allday {
+  margin-top: -0.15rem;
+}
+
+
+.event-create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.15rem;
+}
+
+.event-create-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.2rem 1.35rem 1.25rem;
+}
+
+.event-create-warning-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.event-create-warning-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.event-create-warning .event-create-actions {
+  padding-top: 0.35rem;
+}
+
+.event-preview-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.45rem 0.75rem;
+  padding: 1.25rem 1.2rem 1.35rem 1.4rem;
+}
+
+.event-preview-main {
+  display: contents;
+}
+
+.event-preview-title {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.event-preview-meta {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.event-preview-actions {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.event-preview-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0 1.2rem 0 1.4rem;
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0 1.15rem;
+}
+
+.event-preview-attachments-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
 .confirm-dialog-head {
   position: relative;
   padding: 1.6rem 3.5rem 0.4rem;
@@ -3712,6 +4049,17 @@ button:focus-visible {
   from {
     opacity: 0;
     transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
   }
   to {
     opacity: 1;
