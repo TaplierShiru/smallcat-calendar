@@ -22,11 +22,15 @@ frontend/
 │   │   ├── CalendarHeader.tsx
 │   │   ├── CalendarManager.tsx
 │   │   ├── CalendarPage.tsx    # Calendar state and API orchestration
+│   │   ├── CalendarSelect.tsx  # Searchable calendar dropdown
+│   │   ├── DeleteEventDialog.tsx  # Delete confirmation with recurrence scope
+│   │   ├── EventCreatePopover.tsx  # Quick-create form anchored to the draft event
 │   │   ├── EventModal.tsx
+│   │   ├── EventPreviewModal.tsx  # Anchored event popover with edit, delete, and close icons
 │   │   ├── LoginPage.tsx
 │   │   ├── MiniCalendar.tsx
 │   │   ├── MonthView.tsx
-│   │   ├── NoteIcons.tsx          # Eye and trash icons for note actions
+│   │   ├── NoteIcons.tsx          # Eye, pencil, duplicate, and trash icons for note and event actions
 │   │   ├── NoteModal.tsx
 │   │   ├── NotificationsBell.tsx
 │   │   ├── NotificationStack.tsx
@@ -40,6 +44,7 @@ frontend/
 │   │   ├── events.ts
 │   │   ├── layout.ts
 │   │   ├── notifications.ts
+│   │   ├── popover.ts          # Shared anchored-popover positioning hook
 │   │   └── reminders.ts
 ├── index.html
 ├── package.json
@@ -63,6 +68,35 @@ frontend/
   run only while the app is open.
 - Calendar and event data refresh in the background every five seconds while
   the page is visible.
+- Clicking an empty calendar slot or all-day cell opens a quick-create popover
+  anchored beside the draft event with title, calendar selector, date, all-day,
+  start, end, and color fields plus Save, Cancel, and × close buttons. The
+  calendar selector lists editable calendars and has a search field with a
+  clear (×) button; the event form uses the same selector. Below the color
+  swatches, an Add description button expands into an optional description
+  textarea. An empty draft event appears on the grid at the clicked slot and
+  updates as the form changes, including its color. The draft event can be
+  dragged to another day or time; the popover hides during the drag and returns
+  beside the moved draft with updated form fields. Saving creates the event in
+  the selected editable calendar. Clicking outside, pressing Escape, or using
+  the close button closes
+  an untouched draft; after any field is changed, dismissing it shows an
+  unsaved warning with Edit event (returns to the same popover) and Delete
+  (discards the draft) actions. The header New event button still opens the
+  full event form.
+- Clicking an event in the day, week, or month view opens a preview popover next
+  to that event, with an arrow pointing back to it. The popover shows the event's
+  title, date and time, and calendar name. It is positioned beside the event,
+  flipping to the other side or above/below when the viewport is too narrow, and
+  stays anchored while the view scrolls or resizes, and does not block dragging
+  the selected event (dragging it closes the popover). When the event has
+  attachments, they appear below the header as downloadable links with truncated
+  names and file sizes. The duplicate icon creates a standalone copy on the same
+  date and time, including its attachments (for a recurring event, only the
+  selected occurrence is copied). The pencil icon opens the event form, the
+  trash icon asks for confirmation (with a scope choice for recurring events),
+  and × closes the preview. Edit, duplicate, and delete are disabled for viewer
+  calendars. The header search still opens the event form directly.
 - Sticky notes are saved per calendar and Monday-starting week, including their
   free position and size. Their attachments use the same storage and upload limit
   as event attachments.

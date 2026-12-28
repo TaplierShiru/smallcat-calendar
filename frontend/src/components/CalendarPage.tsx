@@ -2,7 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 
 import { CalendarHeader } from "./CalendarHeader";
 import { CalendarManager } from "./CalendarManager";
+import { EventCreatePopover } from "./EventCreatePopover";
 import { EventModal } from "./EventModal";
+import { EventPreviewModal } from "./EventPreviewModal";
 import { MiniCalendar } from "./MiniCalendar";
 import { MonthView } from "./MonthView";
 import { EyeIcon, TrashIcon } from "./NoteIcons";
@@ -26,6 +28,7 @@ import {
   zonedDateKey,
 } from "./../lib/date";
 import {
+  DRAFT_EVENT_ID,
   draftToPayload,
   eventFromUtc,
   expandRecurringEvents,
@@ -45,6 +48,8 @@ import type {
   CalendarView,
   DeleteScope,
   EditorState,
+  EventCreateDraft,
+  EventCreatePreview,
   EventDraft,
   EventSchedule,
   EventColor,
@@ -66,6 +71,11 @@ type SearchResult =
 interface PendingMove {
   occurrence: CalendarEvent;
   schedule: EventSchedule;
+}
+
+interface ViewedEvent {
+  event: CalendarEvent;
+  anchor: HTMLElement;
 }
 
 interface CalendarPageProps {
@@ -100,6 +110,9 @@ export default function CalendarPage({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [createDraft, setCreateDraft] = useState<EventCreateDraft | null>(null);
+  const [createPreview, setCreatePreview] = useState<EventCreatePreview | null>(null);
+  const [viewedEvent, setViewedEvent] = useState<ViewedEvent | null>(null);
   // Selection saved on the account; read once on load, then kept in visibleIds.
   const savedCalendarIds = useRef(user.visible_calendar_ids);
   const notesLoadRequestRef = useRef(0);
@@ -461,10 +474,72 @@ export default function CalendarPage({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [pendingMove, isApplyingMove]);
 
-  const visibleEvents = useMemo(
+  // Default calendar for the event form: the event's own calendar when editing;
+  // otherwise the single visible calendar, the last one used this session, or
+  // the alphabetically first one.
+  const defaultEventCalendarId = useMemo(() => {
+    const editable = calendars.filter((calendar) => calendar.role !== "viewer");
+    if (editor?.mode === "edit") {
+      const own = editable.find((calendar) => calendar.id === editor.event.calendar_id);
+      if (own) {
+        return own.id;
+      }
+    }
+
+    const visibleEditable = editable.filter((calendar) => visibleIds.includes(calendar.id));
+    const candidates = visibleEditable.length > 0 ? visibleEditable : editable;
+    if (candidates.length === 0) {
+      return null;
+    }
+    if (candidates.length === 1) {
+      return candidates[0].id;
+    }
+    const lastUsed = candidates.find((calendar) => calendar.id === lastEventCalendarId);
+    if (lastUsed) {
+      return lastUsed.id;
+    }
+    return [...candidates].sort((a, b) => a.name.localeCompare(b.name))[0].id;
+  }, [calendars, visibleIds, lastEventCalendarId, editor]);
+
+  const draftEvent = useMemo<CalendarEvent | null>(() => {
+    if (!createDraft || !createPreview) {
+      return null;
+    }
+
+    return {
+      id: DRAFT_EVENT_ID,
+      calendar_id: createDraft.calendar_id,
+      title: createPreview.title,
+      date: createPreview.date,
+      end_date: createPreview.date,
+      start: createPreview.all_day ? null : createPreview.start,
+      end: createPreview.all_day ? null : createPreview.end,
+      all_day: createPreview.all_day,
+      color: createPreview.color,
+      recurrence: "none",
+      recurrence_until: null,
+      recurrence_exdates: [],
+      notes: null,
+      attachments: [],
+      created_by_email: null,
+    };
+  }, [createDraft, createPreview]);
+
+  const expandedVisibleEvents = useMemo(
     () => expandRecurringEvents(events, viewRangeStart, viewRangeEnd),
     [events, viewRangeStart, viewRangeEnd],
   );
+
+  const visibleEvents = useMemo(() => {
+    if (
+      draftEvent &&
+      draftEvent.date >= viewRangeStart &&
+      draftEvent.date <= viewRangeEnd
+    ) {
+      return [...expandedVisibleEvents, draftEvent];
+    }
+    return expandedVisibleEvents;
+  }, [draftEvent, expandedVisibleEvents, viewRangeStart, viewRangeEnd]);
 
   const visibleNotes = useMemo(
     () =>
@@ -786,30 +861,6 @@ export default function CalendarPage({
     });
   };
 
-  const openCreate = useCallback((date: Date, startTime = "09:00", allDay = false) => {
-    const startMinutes = Math.min(minutesFromTime(startTime), LAST_START_MINUTES);
-    const endMinutes = Math.min(startMinutes + 60, LAST_END_MINUTES);
-
-    setCursor(startOfDay(date));
-    setEditor({
-      mode: "create",
-      date: toDateKey(date),
-      start: minutesToTime(startMinutes),
-      end: minutesToTime(endMinutes),
-      allDay,
-    });
-  }, []);
-
-  const openCreateAllDay = useCallback((date: Date) => {
-    setCursor(startOfDay(date));
-    setEditor({
-      mode: "create",
-      date: toDateKey(date),
-      start: "09:00",
-      end: "10:00",
-      allDay: true,
-    });
-  }, []);
 
   const openCreateNote = useCallback(() => setNoteEditor({}), []);
 
@@ -1102,8 +1153,110 @@ export default function CalendarPage({
     setEditor(null);
   };
 
+  const handleDeleteViewed = async (scope: DeleteScope) => {
+    if (!viewedEvent) {
+      return;
+    }
+
+    await handleDelete(
+      viewedEvent.event.series_id ?? viewedEvent.event.id,
+      scope,
+      viewedEvent.event.series_id ? viewedEvent.event.date : undefined,
+    );
+    setViewedEvent(null);
+  };
+
+  const handleCreatePreviewChange = useCallback(
+    (preview: EventCreatePreview) => setCreatePreview(preview),
+    [],
+  );
+
+  const handleCreateCalendarChange = useCallback((calendarId: string) => {
+    setCreateDraft((current) =>
+      current ? { ...current, calendar_id: calendarId } : current,
+    );
+  }, []);
+
+  const closeCreateDraft = useCallback(() => {
+    setCreateDraft(null);
+    setCreatePreview(null);
+  }, []);
+
+  const handleSaveCreateDraft = async (
+    draft: EventDraft & { calendar_id: string },
+  ) => {
+    const created = await api.createEvent(toPayload(draft, draft.calendar_id));
+    setLastEventCalendarId(draft.calendar_id);
+
+    if (visibleIds.includes(draft.calendar_id)) {
+      setEvents((current) => [...current, toDisplayEvent(created)]);
+    }
+
+    closeCreateDraft();
+    notify.success("Event created.");
+  };
+
+  const handleDuplicateViewed = async () => {
+    if (!viewedEvent) {
+      return;
+    }
+
+    const source = viewedEvent.event;
+    const draft: EventDraft = {
+      ...toEventDraft(source),
+      recurrence: "none",
+      recurrence_until: null,
+      recurrence_exdates: [],
+    };
+    const created = await api.createEvent(toPayload(draft, source.calendar_id));
+    const uploaded: Attachment[] = [];
+
+    try {
+      for (const attachment of source.attachments) {
+        const response = await fetch(api.attachmentUrl(attachment.id), {
+          credentials: "include",
+        });
+        if (!response.ok) {
+          throw new Error(`Could not copy attachment “${attachment.filename}”.`);
+        }
+        const blob = await response.blob();
+        const file = new File([blob], attachment.filename, {
+          type: attachment.content_type,
+        });
+        uploaded.push(await api.uploadAttachment(created.id, file));
+      }
+    } catch (duplicateError) {
+      await api.deleteEvent(created.id).catch(() => undefined);
+      throw duplicateError;
+    }
+
+    if (visibleIds.includes(source.calendar_id)) {
+      setEvents((current) => [
+        ...current,
+        toDisplayEvent({ ...created, attachments: uploaded }),
+      ]);
+    }
+
+    setViewedEvent(null);
+    notify.success("Event duplicated.");
+  };
+
   const handleMoveEvent = useCallback(
     async (event: CalendarEvent, schedule: EventSchedule) => {
+      if (event.id === DRAFT_EVENT_ID) {
+        setCreatePreview((current) =>
+          current
+            ? {
+                ...current,
+                date: schedule.date,
+                start: schedule.start ?? current.start,
+                end: schedule.end ?? current.end,
+              }
+            : current,
+        );
+        return;
+      }
+
       if (event.series_id) {
         setMoveScope("all");
         setPendingMove({ occurrence: event, schedule });
@@ -1315,32 +1468,62 @@ export default function CalendarPage({
       ? `edit-${editor.event.id}`
       : `create-${editor.date}-${editor.start}-${editor.allDay ? "allday" : "timed"}`;
 
-  // Default calendar for the event form: the event's own calendar when editing;
-  // otherwise the single visible calendar, the last one used this session, or
-  // the alphabetically first one.
-  const defaultEventCalendarId = useMemo(() => {
-    const editable = calendars.filter((calendar) => calendar.role !== "viewer");
-    if (editor?.mode === "edit") {
-      const own = editable.find((calendar) => calendar.id === editor.event.calendar_id);
-      if (own) {
-        return own.id;
-      }
-    }
+  const openCreate = useCallback(
+    (
+      date: Date,
+      startTime = "09:00",
+      allDay = false,
+      anchor?: { x: number; y: number },
+    ) => {
+      const startMinutes = Math.min(minutesFromTime(startTime), LAST_START_MINUTES);
+      const endMinutes = Math.min(startMinutes + 60, LAST_END_MINUTES);
 
-    const visibleEditable = editable.filter((calendar) => visibleIds.includes(calendar.id));
-    const candidates = visibleEditable.length > 0 ? visibleEditable : editable;
-    if (candidates.length === 0) {
-      return null;
-    }
-    if (candidates.length === 1) {
-      return candidates[0].id;
-    }
-    const lastUsed = candidates.find((calendar) => calendar.id === lastEventCalendarId);
-    if (lastUsed) {
-      return lastUsed.id;
-    }
-    return [...candidates].sort((a, b) => a.name.localeCompare(b.name))[0].id;
-  }, [calendars, visibleIds, lastEventCalendarId, editor]);
+      if (!anchor) {
+        setCursor(startOfDay(date));
+        setEditor({
+          mode: "create",
+          date: toDateKey(date),
+          start: minutesToTime(startMinutes),
+          end: minutesToTime(endMinutes),
+          allDay,
+        });
+        return;
+      }
+
+      if (!defaultEventCalendarId) {
+        notify.error("You cannot create events in any of your calendars.");
+        return;
+      }
+      const dateKey = toDateKey(date);
+      const startValue = minutesToTime(startMinutes);
+      const endValue = minutesToTime(endMinutes);
+      setCreateDraft({
+        calendar_id: defaultEventCalendarId,
+        date: dateKey,
+        start: startValue,
+        end: endValue,
+        all_day: allDay,
+        anchor_x: anchor.x,
+        anchor_y: anchor.y,
+      });
+      setCreatePreview({
+        title: "",
+        date: dateKey,
+        start: startValue,
+        end: endValue,
+        all_day: allDay,
+        color: "green",
+      });
+    },
+    [defaultEventCalendarId],
+  );
+
+  const openCreateAllDay = useCallback(
+    (date: Date, anchor?: { x: number; y: number }) => {
+      openCreate(date, "09:00", true, anchor);
+    },
+    [openCreate],
+  );
 
   const selectedSearchCalendar = calendars.find(
     (calendar) => calendar.id === searchCalendar,
@@ -1982,8 +2165,8 @@ export default function CalendarPage({
                 events={visibleEvents}
                 calendarsById={calendarsById}
                 timeZone={user.time_zone}
-                onCreate={openCreate}
-                onEdit={openEdit}
+                onCreate={(date, anchor) => openCreate(date, "09:00", false, anchor)}
+                onView={(event, anchor) => setViewedEvent({ event, anchor })}
                 onShowDay={handleShowDay}
                 onMoveEvent={handleMoveEvent}
                 onEventDragChange={handleEventDragChange}
@@ -1996,14 +2179,14 @@ export default function CalendarPage({
                 notes={visibleNotes}
                 calendarsById={calendarsById}
                 timeZone={user.time_zone}
-                onCreate={openCreate}
+                onCreate={(date, start, anchor) => openCreate(date, start, false, anchor)}
                 onCreateAllDay={openCreateAllDay}
                 onEditNote={openEditNote}
                 onToggleNoteHidden={handleToggleNoteHidden}
                 onDeleteNote={(note) => void handleQuickDeleteNote(note)}
                 onMoveNote={handleMoveNote}
                 onResizeNote={handleResizeNote}
-                onEdit={openEdit}
+                onView={(event, anchor) => setViewedEvent({ event, anchor })}
                 onMoveEvent={handleMoveEvent}
                 onEventDragChange={handleEventDragChange}
                 onNavigateWeek={navigate}
@@ -2023,6 +2206,35 @@ export default function CalendarPage({
           onSave={handleSave}
           onDelete={handleDelete}
           onAttachmentsChange={handleAttachmentsChange}
+        />
+      )}
+
+      {createDraft && (
+        <EventCreatePopover
+          key={`create-${createDraft.date}-${createDraft.start}-${createDraft.all_day ? "allday" : "timed"}-${createDraft.anchor_x}-${createDraft.anchor_y}`}
+          draft={createDraft}
+          preview={createPreview}
+          calendars={calendars}
+          isDragging={draggingEvent?.id === DRAFT_EVENT_ID}
+          onClose={closeCreateDraft}
+          onCalendarChange={handleCreateCalendarChange}
+          onPreviewChange={handleCreatePreviewChange}
+          onSave={handleSaveCreateDraft}
+        />
+      )}
+
+      {viewedEvent && (
+        <EventPreviewModal
+          event={viewedEvent.event}
+          anchor={viewedEvent.anchor}
+          calendar={calendarsById.get(viewedEvent.event.calendar_id)}
+          onClose={() => setViewedEvent(null)}
+          onEdit={() => {
+            openEdit(viewedEvent.event);
+            setViewedEvent(null);
+          }}
+          onDuplicate={handleDuplicateViewed}
+          onDelete={handleDeleteViewed}
         />
       )}
 

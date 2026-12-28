@@ -2,8 +2,6 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { api } from "../lib/api";
 import { EVENT_COLORS } from "../lib/colors";
-import { fromDateKey } from "../lib/date";
-import { RECURRENCE_LABELS } from "../lib/events";
 import { notify } from "../lib/notifications";
 import type {
   Attachment,
@@ -14,6 +12,8 @@ import type {
   EventDraft,
   EventRecurrence,
 } from "../types";
+import { CalendarSelect } from "./CalendarSelect";
+import { DeleteEventDialog } from "./DeleteEventDialog";
 
 interface EventModalProps {
   editor: EditorState;
@@ -50,9 +50,6 @@ export function EventModal({
   const [calendarId, setCalendarId] = useState<string | null>(
     defaultCalendarId,
   );
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const selectedCalendar =
-    editableCalendars.find((calendar) => calendar.id === calendarId) ?? null;
   const canSaveEvent = calendarId !== null;
 
   const [title, setTitle] = useState(existing?.title ?? "");
@@ -78,7 +75,6 @@ export function EventModal({
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteScopesOpen, setDeleteScopesOpen] = useState(false);
-  const [deleteScope, setDeleteScope] = useState<DeleteScope>("all");
   const [isUploading, setIsUploading] = useState(false);
   const [removedAttachments, setRemovedAttachments] = useState<Attachment[]>([]);
 
@@ -153,7 +149,7 @@ export function EventModal({
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async (scope: DeleteScope) => {
     if (!existing) {
       return;
     }
@@ -163,7 +159,7 @@ export function EventModal({
     try {
       await onDelete(
         existing.id,
-        existing.recurrence === "none" ? "all" : deleteScope,
+        existing.recurrence === "none" ? "all" : scope,
         occurrenceDate,
       );
     } catch (deleteError) {
@@ -176,7 +172,6 @@ export function EventModal({
   };
 
   const openDeleteDialog = () => {
-    setDeleteScope("all");
     setDeleteScopesOpen(true);
   };
 
@@ -260,55 +255,15 @@ export function EventModal({
             </div>
 
             <div className="field">
-              <span className="field-label">Calendar</span>
-              <div className="calendar-select">
-                <button
-                  type="button"
-                  className="calendar-select-toggle"
-                  onClick={() => setCalendarOpen((open) => !open)}
-                  disabled={editableCalendars.length === 0}
-                  aria-haspopup="listbox"
-                  aria-expanded={calendarOpen}
-                >
-                  <span
-                    className={`calendar-dot event-${selectedCalendar?.color ?? "blue"}`}
-                    aria-hidden="true"
-                  />
-                  <span className="calendar-select-name">
-                    {selectedCalendar?.name ?? "No editable calendars"}
-                  </span>
-                  {selectedCalendar && (
-                    <span className="calendar-select-role">{selectedCalendar.role}</span>
-                  )}
-                  <span aria-hidden="true">▾</span>
-                </button>
-                {calendarOpen && (
-                  <div className="calendar-select-menu" role="listbox">
-                    {editableCalendars.map((calendar) => (
-                      <button
-                        key={calendar.id}
-                        type="button"
-                        role="option"
-                        aria-selected={calendar.id === calendarId}
-                        className={`calendar-option${
-                          calendar.id === calendarId ? " is-selected" : ""
-                        }`}
-                        onClick={() => {
-                          setCalendarId(calendar.id);
-                          setCalendarOpen(false);
-                        }}
-                      >
-                        <span
-                          className={`calendar-dot event-${calendar.color ?? "blue"}`}
-                          aria-hidden="true"
-                        />
-                        <span className="calendar-select-name">{calendar.name}</span>
-                        <span className="calendar-select-role">{calendar.role}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <span className="field-label" id="event-calendar-label">
+                Calendar
+              </span>
+              <CalendarSelect
+                calendars={editableCalendars}
+                value={calendarId}
+                onChange={setCalendarId}
+                labelId="event-calendar-label"
+              />
               {editableCalendars.length === 0 && (
                 <p className="field-hint">
                   You need an owner or editor role on a calendar to save events.
@@ -539,155 +494,16 @@ export function EventModal({
       </div>
 
       {deleteScopesOpen && existing && (
-        <div
-          className="modal-overlay"
-          onMouseDown={(mouseEvent) => {
-            if (!isDeleting && mouseEvent.target === mouseEvent.currentTarget) {
-              setDeleteScopesOpen(false);
-            }
-          }}
-        >
-          <div
-            className="modal confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-modal-title"
-          >
-            <div className="confirm-dialog-head">
-              <span className="confirm-dialog-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                  <path d="M9 3h6l1 2h4v2H4V5h4l1-2ZM6 9h12l-1 12H7L6 9Zm4 2v8h2v-8h-2Zm3 0v8h2v-8h-2Z" />
-                </svg>
-              </span>
-              <div>
-                <h2 className="modal-title" id="delete-modal-title">
-                  {existing.recurrence === "none"
-                    ? "Delete this event?"
-                    : "Delete recurring event?"}
-                </h2>
-                <p className="confirm-dialog-subtitle">
-                  <span
-                    className={`confirm-event-dot event-${existing.color}`}
-                    aria-hidden="true"
-                  />
-                  <span>{existing.title}</span>
-                  {existing.recurrence !== "none" && (
-                    <span>· {RECURRENCE_LABELS[existing.recurrence]}</span>
-                  )}
-                  {occurrenceDate && (
-                    <span>· {formatDateKey(occurrenceDate)}</span>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="confirm-dialog-body">
-              <p className="confirm-message">
-                <strong>This can’t be undone.</strong>{" "}
-                {existing.recurrence === "none"
-                  ? "The event and its attachments will be permanently removed."
-                  : "Choose which occurrences to remove. Attachments on deleted events are gone for good."}
-              </p>
-
-              {existing.recurrence !== "none" && (
-                <div
-                  className="confirm-options"
-                  role="radiogroup"
-                  aria-label="Delete scope"
-                >
-                  <label
-                    className={`confirm-option${
-                      deleteScope === "all" ? " is-selected" : ""
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="delete-scope"
-                      value="all"
-                      checked={deleteScope === "all"}
-                      onChange={() => setDeleteScope("all")}
-                    />
-                    <span>
-                      <span className="confirm-option-title">All occurrences</span>
-                      <span className="confirm-option-hint">Remove the entire series.</span>
-                    </span>
-                  </label>
-
-                  <label
-                    className={`confirm-option${
-                      deleteScope === "future" ? " is-selected" : ""
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="delete-scope"
-                      value="future"
-                      checked={deleteScope === "future"}
-                      onChange={() => setDeleteScope("future")}
-                    />
-                    <span>
-                      <span className="confirm-option-title">
-                        This and later occurrences
-                      </span>
-                      <span className="confirm-option-hint">
-                        Keep earlier occurrences.
-                      </span>
-                    </span>
-                  </label>
-
-                  <label
-                    className={`confirm-option${
-                      deleteScope === "single" ? " is-selected" : ""
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="delete-scope"
-                      value="single"
-                      checked={deleteScope === "single"}
-                      onChange={() => setDeleteScope("single")}
-                    />
-                    <span>
-                      <span className="confirm-option-title">Only this occurrence</span>
-                      <span className="confirm-option-hint">
-                        Keep the rest of the series.
-                      </span>
-                    </span>
-                  </label>
-                </div>
-              )}
-            </div>
-
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={isDeleting}
-                onClick={() => setDeleteScopesOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={isDeleting}
-                onClick={() => void handleDelete()}
-              >
-                {isDeleting ? "Deleting…" : "Delete"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteEventDialog
+          event={existing}
+          occurrenceDate={occurrenceDate}
+          isDeleting={isDeleting}
+          onCancel={() => setDeleteScopesOpen(false)}
+          onConfirm={(scope) => void handleDelete(scope)}
+        />
       )}
     </div>
   );
-}
-
-function formatDateKey(key: string): string {
-  return fromDateKey(key).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
 }
 
 function formatFileSize(bytes: number): string {

@@ -196,3 +196,24 @@ export type DeleteScope = "all" | "future" | "single";
 export type EditorState =
   | { mode: "create"; date: string; start: string; end: string; allDay?: boolean }
   | { mode: "edit"; event: CalendarEvent; occurrenceDate?: string };
+
+/** Initial state for the quick-create popover opened by clicking a calendar slot. */
+export interface EventCreateDraft {
+  calendar_id: string;
+  date: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+  anchor_x: number;
+  anchor_y: number;
+}
+
+/** Live values of the quick-create form, used to preview the draft event on the grid. */
+export interface EventCreatePreview {
+  title: string;
+  date: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+  color: EventColor;
+}

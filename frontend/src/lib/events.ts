@@ -20,6 +20,9 @@ import {
   zonedTime,
 } from "./date";
 
+/** Id used for the unsaved quick-create event previewed on the grid. */
+export const DRAFT_EVENT_ID = "__draft__";
+
 export const RECURRENCE_LABELS: Record<EventRecurrence, string> = {
   none: "",
   daily: "Repeats daily",
